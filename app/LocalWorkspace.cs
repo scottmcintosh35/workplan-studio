@@ -8,6 +8,41 @@ static partial class LocalAccounts
         JsonValueKind.Array=>e.EnumerateArray().Select(ConvertJson).ToArray(),
         JsonValueKind.String=>e.GetString()!,JsonValueKind.True=>true,JsonValueKind.False=>false,JsonValueKind.Null=>null!,_=>e.Clone()
     };
+    // Compare persisted assignments with the authorized Scheduler edit. Other saves
+    // leave independent Planner assignments alone, including on older linked cards.
+    internal static void SyncSchedulerAssignments(JsonArray previous, JsonArray updated)
+    {
+        var names = StringComparer.OrdinalIgnoreCase;
+        static string TaskKey(JsonNode task) =>
+            task["key"]?.ToString() ?? "original-" + task["id"];
+        static string[] Assignees(JsonNode task) =>
+            (task["resource"]?.ToString() ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+        for (int i = 0; i < previous.Count; i++)
+        {
+            if (updated[i]?["boards"] is not JsonArray boards || boards.Count == 0) continue;
+            var before = ((JsonArray)previous[i]!["tasks"]!).OfType<JsonObject>().ToLookup(TaskKey);
+            var after = ((JsonArray)updated[i]!["tasks"]!).OfType<JsonObject>().ToLookup(TaskKey);
+            foreach (var board in boards.OfType<JsonObject>())
+            foreach (var card in ((JsonArray)board["cards"]!).OfType<JsonObject>())
+            {
+                if (card["link"]?.GetValue<string>() is not string key) continue;
+                var oldTask = before[key].FirstOrDefault();
+                var newTask = after[key].FirstOrDefault();
+                if (oldTask == null || newTask == null) continue;
+                var oldNames = Assignees(oldTask);
+                var newNames = Assignees(newTask);
+                if (oldNames.ToHashSet(names).SetEquals(newNames)) continue;
+                var removed = oldNames.Except(newNames, names).ToHashSet(names);
+                var keep = ((JsonArray)card["assignees"]!).Select(n => n!.GetValue<string>())
+                    .Where(n => !removed.Contains(n.Trim()));
+                var result = keep.Concat(newNames).DistinctBy(n => n.Trim(), names).ToArray();
+                if (result.Length > 100 || result.Any(n => n.Length > 256))
+                    throw new ArgumentException("Linked card assignment limit exceeded.");
+                card["assignees"] = new JsonArray(result.Select(n => (JsonNode?)JsonValue.Create(n)).ToArray());
+            }
+        }
+    }
     static async Task<IResult> Workspace(HttpContext c,AccountStore db,LocalActor actor,string path,bool post)
     {
         if(path=="/account-identity.aspx"&&!post)return Results.Json(new{account=actor.Name,role=actor.Role});
@@ -96,6 +131,7 @@ static partial class LocalAccounts
             using var document=JsonDocument.Parse(body);
             BoardSchema.Validate((object[])ConvertJson(document.RootElement));
             if(!WorkspaceAccess.RestorePrivate(old,next,actor)||!WorkspaceAccess.MayWrite(actor,old,next))return Error(403,"The change exceeds your task or project permissions.");
+            if(path=="/data.aspx" && actor.Can("planner.access")) SyncSchedulerAssignments(old,next);
             return Equals(await db.One("EXEC dbo.CountySave @p0,@p1,@p2",revision,next.ToJsonString(),actor.Name),1)?Results.Json(true):Results.Conflict();
         }catch(Exception ex) when(ex is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidCastException or NullReferenceException){return Error(400,"Invalid project or task data.");}
     }

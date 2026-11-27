@@ -28,6 +28,19 @@ if(projected[0]["boards"]!=null||!WorkspaceAccess.RestorePrivate(original,projec
 if(WorkspaceAccess.RestorePrivate(original,projected,restricted))throw new Exception("Private boards accepted in client submission");
 Console.WriteLine("Passed protected field projection and preservation");
 
+var source = JsonNode.Parse("""[{"key":"p","tasks":[{"id":1,"resource":"first, former"}],"boards":[{"cards":[{"link":"original-1","assignees":["FIRST","former","boardOnly"]},{"link":null,"assignees":["former"]}]},{"cards":[{"link":"original-1","assignees":[]}]}]}]""")!.AsArray();
+var assigned = source.DeepClone().AsArray();
+assigned[0]!["tasks"]![0]!["resource"]="first, second, SECOND";
+LocalAccounts.SyncSchedulerAssignments(source,assigned);
+var boards = assigned[0]!["boards"]!;
+if(boards[0]!["cards"]![0]!["assignees"]!.ToJsonString()!="""["FIRST","boardOnly","second"]""" ||
+   boards[0]!["cards"]![1]!["assignees"]!.ToJsonString()!="""["former"]""" ||
+   boards[1]!["cards"]![0]!["assignees"]!.ToJsonString()!="""["first","second"]""")throw new Exception("Linked assignment propagation");
+var unrelated=source.DeepClone().AsArray();
+unrelated[0]!["tasks"]![0]!["progress"]=25;
+LocalAccounts.SyncSchedulerAssignments(source,unrelated);
+if(!JsonNode.DeepEquals(source[0]!["boards"],unrelated[0]!["boards"]))throw new Exception("Unrelated progress changed assignments");
+Console.WriteLine("Passed linked assignment additions, removals, multiple plans, legacy links, case duplicates, board-only assignees and unrelated edits.");
 var signingKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 var originalArchive=JsonNode.Parse("""{"version":1,"source":1,"references":{"1":"test"},"project":{"name":"Test","tasks":[{"id":1,"name":"Pack sample kit"}]}}""")!.AsObject();
 var archiveBytes=LocalAccounts.SignArchive(originalArchive,signingKey);
