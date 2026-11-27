@@ -94,7 +94,7 @@
    return '<span class="planner-people-stack">'+avatars(people.slice(0,2))+'<span class="planner-more" tabindex="0" title="'+list+'" aria-label="'+list+'">+'+(people.length-2)+'</span></span>';
  }
  const pill=value=>'<span class="planner-pill" style="--tone:var(--county-'+tone(value)+')">'+html(value)+'</span>';
- const menu=(title,body,attrs='')=>'<details class="planner-menu"><summary '+attrs+'>'+(title==='â€¦'?'<svg aria-hidden="true" width="18" height="6" viewBox="0 0 18 6" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="15" cy="3" r="1.5"/></svg>':html(title))+'</summary><div>'+body+'</div></details>';
+ const menu=(title,body,attrs='')=>'<details class="planner-menu"><summary '+attrs+'>'+(title==='\u2026'?'<svg aria-hidden="true" width="18" height="6" viewBox="0 0 18 6" fill="currentColor"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="15" cy="3" r="1.5"/></svg>':html(title))+'</summary><div>'+body+'</div></details>';
  const planColor=p=>scheduleProjectColors().get(standalone.projectKey(p,db.indexOf(p)))||'var(--county-blue)';
  const gridWidths={},columnDefs=[['title','Task',220],['plan','Plan',135],['Bucket','Bucket',120],['Assignee','Assigned to',130],['Progress','Progress',120],['Priority','Priority',100],['Due date','Due date',115]];
  let selectedCard='';
@@ -127,12 +127,12 @@
        return '<td>'+(k==='title'?taskButton(r.t):k==='Assignee'&&r.t.assignees.length?(mode==='grid'?gridPeople(r.t.assignees):avatars(r.t.assignees,true)):['Priority','Progress'].includes(k)?pill(v):k==='Due date'&&!r.t.due?'<span class="quiet">No due date</span>':html(v))+'</td>';
      }).join('')+'</tr>';
    }
-   return '<table class="planner-grid" style="width:'+gridWidth(columns)+'px"><colgroup><col style="width:38px">'+columns.map(([k,,w])=>'<col style="width:'+(gridWidths[k]||w)+'px">').join('')+'</colgroup><thead><tr><th aria-label="Complete"></th>'+columns.map(([k,v])=>'<th aria-sort="'+(k===sort?(ascending?'ascending':'descending'):'none')+'">'+button('sort',v+(k===sort?(ascending?' â–²':' â–¼'):''),'data-key="'+k+'"')+'<span data-grip="'+k+'" class="planner-grip"></span></th>').join('')+'</tr></thead><tbody>'+groups.filter(([,list])=>list.length).map(([k,list])=>(k?'<tr><th colspan="'+(columns.length+1)+'">'+k+'</th></tr>':'')+list.map(row).join('')).join('')+'</tbody></table>';
+   return '<table class="planner-grid" style="width:'+gridWidth(columns)+'px"><colgroup><col style="width:38px">'+columns.map(([k,,w])=>'<col style="width:'+(gridWidths[k]||w)+'px">').join('')+'</colgroup><thead><tr><th aria-label="Complete"></th>'+columns.map(([k,v])=>'<th aria-sort="'+(k===sort?(ascending?'ascending':'descending'):'none')+'">'+button('sort',v+(k===sort?(ascending?' \u25b2':' \u25bc'):''),'data-key="'+k+'"')+'<span data-grip="'+k+'" class="planner-grip"></span></th>').join('')+'</tr></thead><tbody>'+groups.filter(([,list])=>list.length).map(([k,list])=>(k?'<tr><th colspan="'+(columns.length+1)+'">'+k+'</th></tr>':'')+list.map(row).join('')).join('')+'</tbody></table>';
  }
  function planCard({p,b}){
    const count=b.cards.length,done=b.cards.filter(t=>t.progress==='Completed').length;
    const dates=b.cards.map(t=>t.due).filter(Boolean).sort();
-   return '<article class="plan-card"><span class="plan-tile" style="--tile:'+planColor(p)+'">'+html(initials(b.name))+'</span><div>'+button('choose',b.name,'data-id="'+html(b.id)+'"')+'<small>'+html(p.name)+'</small></div><p>'+quantity(count,'task')+' Â· '+done+' complete</p><progress max="'+(count||1)+'" value="'+done+'"></progress><p>'+(dates.length?'Last task due '+html(dates.at(-1)):'No due date')+'</p><div>'+avatars([...new Set(b.cards.flatMap(t=>t.assignees))])+'</div></article>';
+   return '<article class="plan-card"><span class="plan-tile" style="--tile:'+planColor(p)+'">'+html(initials(b.name))+'</span><div>'+button('choose',b.name,'data-id="'+html(b.id)+'"')+'<small>'+html(p.name)+'</small></div><p>'+quantity(count,'task')+' \u00b7 '+done+' complete</p><progress max="'+(count||1)+'" value="'+done+'"></progress><p>'+(dates.length?'Last task due '+html(dates.at(-1)):'No due date')+'</p><div>'+avatars([...new Set(b.cards.flatMap(t=>t.assignees))])+'</div></article>';
  }
  function calendarProjects(scope,colors){
    const selected=new Set(accountScheduleView.plannerProjects||[]);
@@ -201,7 +201,7 @@
      const segments=count(dim),keys=dim==='Progress'?statuses:dim==='Priority'?M.priorities:[...segments.keys()];
      return '<section><h3>'+dim+'</h3>'+(dim==='Assignee'?'<small>% of tasks</small>':'')+(dim==='Progress'?'<div class="progress-donut" style="background:'+(total?'conic-gradient('+rings+')':'var(--county-line)')+'"><strong>'+quantity(total,'task')+'</strong></div>':'')+keys.map(key=>{
        const n=segments.get(key)||0;
-       return '<div class="chart-value"><span>'+(dim==='Assignee'&&key!=='Unassigned'?personBadge(key,true):html(key))+'</span><b>'+n+' Â· '+pct(n)+'%</b></div><div class="chart-track"><i style="width:'+pct(n)+'%;background:var(--county-'+(dim==='Progress'?tone(key):'blue')+')"></i></div>';
+       return '<div class="chart-value"><span>'+(dim==='Assignee'&&key!=='Unassigned'?personBadge(key,true):html(key))+'</span><b>'+n+' \u00b7 '+pct(n)+'%</b></div><div class="chart-track"><i style="width:'+pct(n)+'%;background:var(--county-'+(dim==='Progress'?tone(key):'blue')+')"></i></div>';
      }).join('')+(!keys.length?'<p>No tasks</p>':'')+'</section>';
    }).join('');
    return '<div class="planner-tiles">'+tiles+'</div><div class="board-charts">'+panels+'</div>';
@@ -230,7 +230,7 @@
    let rows=combined?projectCalendarRows(shown):mode==='mine'||mode==='alerts'?allCards().filter(r=>mine(r.t)):(info?.b.cards||[]).map(t=>({...info,t}));
    const filters=[...new Set(rows.flatMap(r=>values(r,filterBy)))].sort();if(filter)rows=rows.filter(r=>values(r,filterBy).includes(filter));
    const planPage=info&&['board','grid','schedule','charts'].includes(mode)&&!combined;
-   const controls=edit?(mode==='home'?button('newPlan','New plan','class="primary"'):planPage?(mode==='charts'?'':button('newTask','Add task','class="primary"'))+menu('â€¦',button('buckets','Buckets')+button('labels','Labels')+button('template','Save template')+button('send','Send to Planner'),'aria-label="Plan actions"'):''):'';
+   const controls=edit?(mode==='home'?button('newPlan','New plan','class="primary"'):planPage?(mode==='charts'?'':button('newTask','Add task','class="primary"'))+menu('\u2026',button('buckets','Buckets')+button('labels','Labels')+button('template','Save template')+button('send','Send to Planner'),'aria-label="Plan actions"'):''):'';
    const cutoff=M.nextDate(localDay(),'Weekly'),assigned=allCards().filter(r=>mine(r.t)&&r.t.progress!=='Completed');
    const alerts=settingsReady?assigned.flatMap(r=>{
      const notices=[];if(settings.assignment)notices.push([r,'Assigned to you','assigned']);
@@ -243,14 +243,14 @@
    else if(mode==='grid'||mode==='mine')body=table(rows);
    else if(mode==='schedule')body=combined&&!legend.hidden&&!shown.length?'<p>'+html(legendEmptyMessage)+'</p>':calendar(rows,projectColors);
    else if(mode==='charts')body=charts(rows);
-   else {body=alerts.length?alerts.map(([r,reason])=>'<article class="board-card"><strong>'+html(reason)+'</strong> Â· '+taskButton(r.t)+'<p>'+html(r.b.name+(r.t.due?' Â· '+r.t.due:''))+'</p></article>').join(''):'<p>No active notifications.</p>';
+   else {body=alerts.length?alerts.map(([r,reason])=>'<article class="board-card"><strong>'+html(reason)+'</strong> \u00b7 '+taskButton(r.t)+'<p>'+html(r.b.name+(r.t.due?' \u00b7 '+r.t.due:''))+'</p></article>').join(''):'<p>No active notifications.</p>';
      if(settingsReady)localStorage.setItem(seenKey,JSON.stringify(alerts.map(signature)))}
    const breadcrumb=(p,b)=>p.name.trim()===b.name.trim()?b.name:p.name+' / '+b.name;
    const switcher=menu(info?breadcrumb(info.p,info.b):'Choose plan',list.map(({p,b})=>button('choose',breadcrumb(p,b),'data-id="'+html(b.id)+'"')).join('')||'No plans yet','name="plan" aria-label="Switch plan"');
-   const filtering=menu(filter?'Filter Â· '+(filterBy==='Assignee'?display(filter):filter):'Filter',(mode==='board'?field('Group by',sel('group',dims.map(x=>[x,x]),group)):'')+field('Filter by',sel('filterBy',dims.map(x=>[x,x]),filterBy))+field('Value',sel('filter',[['','All'],...filters.map(x=>[x,filterBy==='Assignee'?display(x):x])],filter)),'data-filter-menu');
+   const filtering=menu(filter?'Filter \u00b7 '+(filterBy==='Assignee'?display(filter):filter):'Filter',(mode==='board'?field('Group by',sel('group',dims.map(x=>[x,x]),group)):'')+field('Filter by',sel('filterBy',dims.map(x=>[x,x]),filterBy))+field('Value',sel('filter',[['','All'],...filters.map(x=>[x,filterBy==='Assignee'?display(x):x])],filter)),'data-filter-menu');
    const monthNames=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat(undefined,{month:'long'}).format(new Date(2000,i,1)));
-   const monthPicker=button('monthPrev','â€¹','aria-label="Previous month"')+menu(monthNames[Number(month.slice(5))-1]+' '+month.slice(0,4),field('Month',sel('pickMonth',monthNames.map((x,i)=>[String(i+1).padStart(2,'0'),x]),month.slice(5)))+field('Year','<input name="pickYear" type="number" min="1000" max="9999" value="'+month.slice(0,4)+'">'))+button('monthNext','â€º','aria-label="Next month"')+button('today','Today');
-   const scope=field('Show',sel('calendarScope',[...(info?[['plan','Current plan']]:[]),['all','All projects'],['custom','Choose projectsâ€¦']],calendarScope))+(calendarScope==='custom'?button('changeProjects','Change projects'):'')+(accountScheduleView.groups?.length?button('manageGroups','Manage groups'):'')+(accountScheduleView.groups?.length||accountScheduleView.sharedGroups?.length?button('meeting','Staff meeting'):'');
+   const monthPicker=button('monthPrev','\u2039','aria-label="Previous month"')+menu(monthNames[Number(month.slice(5))-1]+' '+month.slice(0,4),field('Month',sel('pickMonth',monthNames.map((x,i)=>[String(i+1).padStart(2,'0'),x]),month.slice(5)))+field('Year','<input name="pickYear" type="number" min="1000" max="9999" value="'+month.slice(0,4)+'">'))+button('monthNext','\u203a','aria-label="Next month"')+button('today','Today');
+   const scope=field('Show',sel('calendarScope',[...(info?[['plan','Current plan']]:[]),['all','All projects'],['custom','Choose projects\u2026']],calendarScope))+(calendarScope==='custom'?button('changeProjects','Change projects'):'')+(accountScheduleView.groups?.length?button('manageGroups','Manage groups'):'')+(accountScheduleView.groups?.length||accountScheduleView.sharedGroups?.length?button('meeting','Staff meeting'):'');
    root.innerHTML='<div class="board-bar"><strong>Planner</strong>'+switcher+button('prefs','Notification settings')+button('back','Scheduler')+'</div><div class="board-frame"><aside class="board-rail" aria-label="Planner views">'+['mine','home','alerts'].map(k=>nav(k,modeNames[k]+(k==='alerts'&&unread&&mode!=='alerts'?' ('+unread+')':''))).join('')+(info?'<h3>'+html(info.b.name)+'</h3>'+tabs.slice(0,4).map(([k,v])=>nav(k,v)).join(''):'')+'<h3>Recent plans</h3>'+recent().map(id=>list.find(x=>x.b.id===id)).filter(Boolean).map(({p,b})=>button('choose',b.name,'data-id="'+html(b.id)+'" data-recent style="--tile:'+planColor(p)+'" '+(b.id===current?'aria-current="true"':''))).join('')+'</aside><div class="board-main"><div class="board-tools"><h2>'+html(modeNames[mode])+'</h2>'+controls+'</div>'+
    (!['home','alerts'].includes(mode)?'<div class="board-tools">'+(mode==='schedule'?monthPicker+scope:'')+filtering+'</div>':'')+
    '<p class="board-feedback" role="status">'+html(lastMessage)+'</p><div class="board-content">'+body+'</div></div></div>';
@@ -287,7 +287,7 @@
    idx=db.indexOf(row.p);selected=g.id;view('gantt');goBack();draw();requestAnimationFrame(()=>$('rows').querySelector('[data-id="'+g.id+'"]')?.scrollIntoView({block:'nearest'}));}
  async function thread(id,host){
    const load=async()=>{const rows=await request('thread',null,{task:id});if(!host.isConnected)return;
-     host.querySelector('div').innerHTML=rows.map(r=>'<article><strong>'+html(display(r.author))+'</strong> Â· '+html(new Date(r.time).toLocaleString())+'<br>'+
+     host.querySelector('div').innerHTML=rows.map(r=>'<article><strong>'+html(display(r.author))+'</strong> \u00b7 '+html(new Date(r.time).toLocaleString())+'<br>'+
        (r.kind==='comment'?html(r.body):r.kind==='link'?'<a target="_blank" rel="noopener noreferrer" href="'+html(r.body)+'">'+html(r.body)+'</a>':'<a href="planner.aspx?op=download&amp;task='+encodeURIComponent(id)+'&amp;id='+r.id+'">'+html(r.body)+'</a>')+'</article>').join('')||'No entries yet.'};
    host.innerHTML='<h3>Comments and attachments</h3><div aria-live="polite"></div>';
    if(settings.role!=='Reader'){
@@ -331,7 +331,7 @@
      field('Description','<textarea name="notes" maxlength="8000">'+html(t.notes)+'</textarea>',true)+
      '<fieldset><legend>Assigned to</legend>'+checkboxes('assignees',accounts.map(x=>[x,display(x)]),accounts.filter(n=>t.assignees.some(a=>personKey(a)===personKey(n))))+'</fieldset><fieldset><legend>Labels</legend>'+checkboxes('labels',b.labels.map(x=>[x.id,x.name]),t.labels)+'</fieldset>'+
      '<fieldset class="wide"><legend>Checklist</legend>'+checkboxes('done',t.checklist.map(x=>[x.id,x.title]),t.checklist.filter(x=>x.done).map(x=>x.id))+field('Add items, one per line','<textarea name="newChecks"></textarea>')+'</fieldset>'+
-     field('Linked Scheduler task',sel('link',[['','Unlinked'],...p.tasks.filter(x=>!x.inactive).map(x=>[standalone.taskKey(x),x.id+' Â· '+x.name])],t.link||''),true)+
+     field('Linked Scheduler task',sel('link',[['','Unlinked'],...p.tasks.filter(x=>!x.inactive).map(x=>[standalone.taskKey(x),x.id+' \u00b7 '+x.name])],t.link||''),true)+
      (existing?'<div class="wide" data-extras></div>':'');
    const d=modal(existing?'Task details':'Add task',markup,edit?async f=>{
      const inputs=Object.fromEntries(['title','notes','bucket','start','due','priority','progress','recurrence','link'].map(k=>[k,f.get(k).trim()]));
@@ -347,7 +347,7 @@
    if(!existing)return;
    const extra=d.querySelector('[data-extras]');
    extra.innerHTML=(t.link?button('linked','Open linked project task'):'')+(edit?button('copy','Copy task')+button('move','Move to plan')+button('delete','Delete task'):'')+
-    ((t.audit||[]).length?'<details><summary>Link history</summary>'+t.audit.map(n=>'<p>'+html(n.time+' Â· '+display(n.actor)+' Â· '+n.message)+'</p>').join('')+'</details>':'')+'<section></section>';
+    ((t.audit||[]).length?'<details><summary>Link history</summary>'+t.audit.map(n=>'<p>'+html(n.time+' \u00b7 '+display(n.actor)+' \u00b7 '+n.message)+'</p>').join('')+'</details>':'')+'<section></section>';
    extra.onclick=async e=>{const a=e.target.dataset.action;if(!a)return;
      try{if(a==='linked'){d.close();linked(t.id);return}
        if(a==='delete'){if(!confirm('Delete "'+t.title+'"?'))return;await mutate(next=>{const {b}=resolve(next,boardId);b.cards=b.cards.filter(x=>x.id!==t.id)});d.close();return}
@@ -369,7 +369,7 @@
    const candidates=p.tasks.filter(t=>!t.inactive);if(!candidates.length){alert('Add a project task first.');return}
    const projectKey=standalone.projectKey(p,idx),available=p.boards||[];
    const d=modal('Send to Planner',field('Destination plan',sel('plan',[...available.map(b=>[b.id,b.name]),['','Create a team plan']],chosen()?.p===p?current:available[0]?.id||''),true)+
-    '<fieldset class="wide"><legend>Gantt tasks</legend>'+checkboxes('ids',candidates.map(t=>[String(t.id),t.id+' Â· '+t.name]),selected?[String(selected)]:[])+'</fieldset>',async f=>{
+    '<fieldset class="wide"><legend>Gantt tasks</legend>'+checkboxes('ids',candidates.map(t=>[String(t.id),t.id+' \u00b7 '+t.name]),selected?[String(selected)]:[])+'</fieldset>',async f=>{
       const ids=f.getAll('ids').map(Number);if(!ids.length)throw Error('Choose at least one task.');let destination=f.get('plan');
       await mutate(next=>{const project=next.find((q,i)=>standalone.projectKey(q,i)===projectKey);if(!project)throw Error('Project no longer available.');
         let b;if(destination)b=resolve(next,destination).b;else{b=M.plan(project.name+' team');(project.boards??=[]).push(b);destination=b.id}
