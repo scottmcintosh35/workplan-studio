@@ -26,7 +26,7 @@ static class AccountRenderChecks
                 _=>Results.NotFound()
             };await r.ExecuteAsync(c);
         }
-        foreach(var (path,mustContain) in new[]{("/login","Authorized users only."),("/setup","name='confirm'"),("/password","name='old'"),("/account","/logout"),("/admin/settings","preview-label"),("/admin/users","Last login (UTC)"),("/admin/users?new=1","name='perm.projects.view'"),("/admin/users?id="+sample[0],"Confirm deletion"),("/admin/audit","login-failed"),("/","account-menu")}){
+        foreach(var (path,mustContain) in new[]{("/login","Authorized users only."),("/setup","name='confirm'"),("/password","name='old'"),("/account","/logout"),("/admin/settings","preview-label"),("/admin/users","Last login (UTC)"),("/admin/users?new=1","name='perm.projects.view'"),("/admin/users?id="+sample[0],"Confirm deletion"),("/admin/audit","login-failed"),("/","<span aria-hidden='true'>&#x25BE;</span></summary>")}){
             await using var scope=app.Services.CreateAsyncScope();
             var ctx=new DefaultHttpContext{RequestServices=scope.ServiceProvider};
             var uri=new Uri("http://localhost"+path);
