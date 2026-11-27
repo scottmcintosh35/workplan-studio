@@ -1,0 +1,23 @@
+name: workplan-studio
+x-database: &database
+  SQL_HOST: ${SQL_HOST:-sql,1433}
+  SQL_TRUST_CERT: ${SQL_TRUST_CERT:-false}
+  PLANNER_APP_PASSWORD: ${PLANNER_APP_PASSWORD:?Generate a database application password}
+services:
+  init:
+    profiles: [setup]
+    build: .
+    environment:
+      <<: *database
+      SQL_ADMIN_USER: ${SQL_ADMIN_USER:-sa}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}
+    command: [db-init]
+  app:
+    build: .
+    environment:
+      <<: *database
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      ACCOUNT_DOMAIN: ${ACCOUNT_DOMAIN:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-8080}:8080"]
+    restart: unless-stopped

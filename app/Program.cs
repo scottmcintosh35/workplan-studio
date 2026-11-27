@@ -1,0 +1,51 @@
+using Microsoft.Data.SqlClient;
+
+if (args is ["db-init"])
+{
+    await Provision.Run();
+    return;
+}
+var builder = WebApplication.CreateBuilder(args);
+
+if(args is ["reset-admin",var username]){
+
+    Environment.ExitCode=await LocalAccounts.Reset(username);return;
+}
+LocalAccounts.Configure(builder);
+var app = builder.Build();
+LocalAccounts.Install(app);
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.MapGet("/ready", async (CancellationToken stop) =>
+{
+    try
+    {
+        await using var connection = new SqlConnection(PlannerDatabase.Connect(false));
+        await connection.OpenAsync(stop);
+        await using var command = new SqlCommand("EXEC dbo.LinuxTestReady", connection);
+        {
+            await using var accountCheck=new SqlCommand("SELECT COUNT(*) FROM localid.Role WHERE Name IN ('Administrator','Project Manager','Contributor','Viewer')",connection);
+            if(!Equals(await accountCheck.ExecuteScalarAsync(stop),4))return Results.StatusCode(503);
+        }
+        return Equals(await command.ExecuteScalarAsync(stop), 1)
+            ? Results.Ok(new { schema = 1, ready = true })
+            : Results.StatusCode(503);
+    }
+    catch (SqlException) { return Results.StatusCode(503); }
+});
+// Compatibility paths are handled by authenticated middleware; never serve source files.
+app.Map("/{page}.aspx", () => Results.Unauthorized());
+await app.RunAsync();
+
+static class PlannerDatabase
+{
+    public static string Secret(string name) => Environment.GetEnvironmentVariable(name)
+        is { Length: > 0 } value ? value : throw new InvalidOperationException($"Missing {name}");
+    public static string Connect(bool admin) => new SqlConnectionStringBuilder {
+        DataSource = Environment.GetEnvironmentVariable("SQL_HOST") ?? "localhost,1433", InitialCatalog = admin ? "master" : "MeridianPlanner",
+        UserID = admin ? Environment.GetEnvironmentVariable("SQL_ADMIN_USER") ?? "sa" : "planner_app",
+        Password = Secret(admin ? "MSSQL_SA_PASSWORD" : "PLANNER_APP_PASSWORD"),
+        Encrypt = true, TrustServerCertificate = bool.Parse(Environment.GetEnvironmentVariable("SQL_TRUST_CERT") ?? "false"), ConnectTimeout = 5,
+        ApplicationName = "Workplan Studio"
+    }.ConnectionString;
+}

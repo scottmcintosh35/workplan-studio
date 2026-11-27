@@ -1,0 +1,18 @@
+services:
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: ${ACCEPT_SQL_EULA:?Review the SQL Server terms and set ACCEPT_SQL_EULA=Y}
+      MSSQL_PID: Express
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Generate a database administrator password}
+    volumes: ["sql-data:/var/opt/mssql"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q 'SELECT 1' >/dev/null"]
+      interval: 10s
+      timeout: 6s
+      retries: 24
+      start_period: 40s
+volumes:
+  sql-data:

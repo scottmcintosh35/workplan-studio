@@ -1,0 +1,12 @@
+:root {
+  --county-navy:#153b60; --county-ink:#323130; --county-green:#176849; --county-paper:white;
+  --county-fog:#f3f3f3; --county-line:#c8c8c8; --county-blue:#4472c4; --county-red:#bd413d;
+  --county-selected:#dceafb; --county-muted:#515151; --county-link:#254660;
+  --county-font:system-ui,Arial,sans-serif; --county-gap:8px; --county-inset:14px;
+  --layout-border:#d4d4d4; --layout-font:system-ui,sans-serif;
+  --layout-font-size:12px; --layout-row:26px; --layout-heading:40px;
+  --grid-weekend:color-mix(in srgb,var(--county-muted) 6%,transparent);
+  --grid-nonwork:color-mix(in srgb,var(--county-muted) 14%,transparent);
+  --summary-ink:CanvasText; --grid-selection:color-mix(in srgb,var(--county-blue) 34%,var(--county-paper));
+  --county-radius:0; --county-shadow:none;
+}

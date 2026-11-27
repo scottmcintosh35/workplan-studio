@@ -1,0 +1,88 @@
+# Workplan Studio
+
+Workplan Studio is a self-hosted scheduling and team task-board workspace. The scheduler includes linked tasks, working calendars, a Gantt chart, baselines and resource views. The team board has buckets, assignments, a grid and a calendar. Administrators can change the workspace title, manage local users and review account events.
+
+![Fictional community garden schedule](docs/sample-schedule.png)
+
+**Release status:** private review. The rights holder and license are pending. There is no grant of public redistribution rights for the original application at this stage. Third-party software retains its own terms in [the notices](THIRD-PARTY-NOTICES.md).
+
+**Linux feature scope:** the host implements workspace read/write, local accounts, account-specific schedule preferences, Planner plans and settings, and native project archives. Some commands inherited from the scheduler still depend on services exclusive to its previous host and can return HTTP 501, including certain collaboration, conversion and feedback operations. This package does not include an MPP converter or a directory-authentication service.
+
+## Requirements and database choice
+
+Use an x86-64 Linux machine for the bundled SQL Server 2022 Express option, Docker Engine with Compose v2 or newer, Python 3 and an outbound connection for build dependencies. Allocate at least 4 GiB RAM for a small evaluation and persistent disk for SQL data and backups. Use a fresh dedicated database instance for the first install. Initialization uses the fixed database name **MeridianPlanner** and runtime login **planner_app**; running it against an existing database with those names can change it.
+
+The application requires SQL Server 2022-compatible T-SQL. Use Express for a small installation or connect to your own supported SQL Server. Express is a separate vendor dependency downloaded by Docker under [its own terms](https://learn.microsoft.com/en-us/sql/linux/sql-server-linux-editions-and-components-2022?view=sql-server-ver16). PostgreSQL or SQLite would require a storage port.
+
+## Install with optional Express on Ubuntu
+
+Run these commands in the release checkout. For an existing SQL Server, use the next section instead.
+
+1. Create a private configuration file. The generator refuses to overwrite an existing one.
+   ```sh
+   python3 tools/configure.py
+   ```
+2. Review the vendor's SQL Server container terms. If you accept them, edit `.env` and set `ACCEPT_SQL_EULA=Y`. Keep the generated passwords private. The default publishes the web port on loopback. SQL has no published port.
+3. Start the database, initialize the empty workspace, and start the app. Stop on any failure.
+   ```sh
+   docker compose -f compose.yaml -f compose.express.yaml up -d --wait sql
+   docker compose -f compose.yaml -f compose.express.yaml run --rm --build init
+   docker compose -f compose.yaml -f compose.express.yaml up -d --build app
+   curl --retry 15 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8080/ready
+   ```
+4. When readiness returns `"ready":true`, open `http://localhost:8080/setup` on the host. From a remote workstation, use `ssh -N -L 8080:127.0.0.1:8080 user@your-server` and open the same localhost URL. Create the first administrator and sign in. There is no default password. Once an account exists, visiting `/setup` returns 404. Enrollment and its completion marker share one database transaction.
+5. Open the account menu and choose **Users** to add a Viewer, Contributor or Project Manager. Change the header label under **Settings**. Create a project and task, reload, and sign in as a Viewer to check read-only access.
+
+## Use an existing database server
+
+Generate `.env` as above. Set `SQL_HOST=hostname,1433`, `SQL_ADMIN_USER`, and `MSSQL_SA_PASSWORD` for a database administrator able to create the database, login, schema and grants. Set `SQL_TRUST_CERT=false` and ensure the client trusts the database certificate. Give the application a separate generated password. The initialization job creates the application login if absent. The app service receives only the application password.
+
+```sh
+docker compose run --rm --build init
+docker compose up -d --build app
+```
+
+## Run directly on Ubuntu without Docker
+
+Provide a dedicated SQL Server reachable from Ubuntu. Install Python 3, libargon2-1 and the [.NET 10 SDK for Ubuntu](https://learn.microsoft.com/en-us/dotnet/core/install/linux-ubuntu-install). Run the commands as a dedicated unprivileged service account in a private checkout. Configure the SQL host and credentials in `.env` as described above. For these shell commands, quote any manually supplied values containing shell metacharacters.
+
+```sh
+python3 tools/excel.py
+dotnet restore app --locked-mode
+dotnet publish app --no-restore -c Release -o publish
+set -a
+. ./.env
+set +a
+cd publish
+dotnet Foundation.dll db-init
+unset MSSQL_SA_PASSWORD
+ASPNETCORE_URLS=http://127.0.0.1:8080 dotnet Foundation.dll
+```
+
+Keep the process running or supervise the last command with systemd, using the published directory as WorkingDirectory and a protected service environment file without administrator credentials. Check `/ready` and complete enrollment. Builds fetch the pinned ExcelJS archive once. For an offline build, use `python3 tools/excel.py /path/to/exceljs-4.4.0.tgz` and a populated NuGet feed.
+
+## Configuration and recovery
+
+- Set `APP_BASE_URL` to the browser origin. With a TLS reverse proxy, set `COOKIE_SECURE=true` and use an HTTPS origin. For alternate Compose bindings set `BIND_ADDRESS` and `WEB_PORT`. Enroll the administrator over loopback first. Restrict access to trusted networks and forward traffic through HTTPS. HTTP exposes credentials to anyone able to observe the connection.
+- Logins use local passwords hashed with Argon2id. The server generates a fresh cryptographic session token on successful login, stores its hash and expiry in SQL, and issues an HttpOnly SameSite cookie. Antiforgery keys are generated by the framework; after a restart reload any open login or settings form.
+- By default, enter just the local username. Setting `ACCOUNT_DOMAIN` also permits a matching domain prefix at sign-in. This is a spelling convention for the same local account. The password is always verified locally.
+- Planner reads display names from enabled accounts. A unique full name resolves to the corresponding username. For legacy assignment spellings, edit `web/identity-aliases.js` before building. Map an alias to an existing local username. Authorization checks continue to use actual account identifiers.
+- To recover a forgotten administrator password, run `docker compose exec app dotnet Foundation.dll reset-admin USERNAME` from an interactive terminal. For a native installation, run the same dotnet command in the published directory with the app database environment loaded. Enter the new temporary password at the prompt. This requires an existing enabled administrator and never enrolls a new one.
+- Take regular full SQL backups with checksums. To create one using a SQL administration tool, run `BACKUP DATABASE [MeridianPlanner] TO DISK=N'/var/opt/mssql/data/workplan-before-upgrade.bak' WITH COPY_ONLY,CHECKSUM` using a **new filename**. Run `RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/workplan-before-upgrade.bak' WITH CHECKSUM`, then copy the backup off the database host. Protect it as confidential. Test a full restore on a different instance, re-establish the application login, and verify project, account and attachment data. Preserve config and custom web assets separately. A portable project export does not back up the installation.
+- To upgrade, pause writes, retain the previous release and config, back up and verify SQL, then rebuild and run the new initializer and app using the original installation method. Reuse the same credentials and persistent SQL volume. For rollback, restore the backup into a separate database instance, point the previous app version at that copy, verify, then switch traffic. Rolling back a database discards subsequent changes on that copy.
+
+## Verification
+
+From the root, with Node.js, Python, Compose and the .NET 10 SDK available:
+
+```sh
+node tests/directory.cjs
+python3 tests/deployment.py
+dotnet run --project tests/WorkspacePolicy
+```
+
+For tests with an offline NuGet mirror, use `dotnet restore tests/WorkspacePolicy --source /path/to/feed -p:NuGetAudit=false` and then `dotnet run --no-restore --project tests/WorkspacePolicy`. Re-enable dependency auditing before releasing. Optional help edits can be rebuilt using PowerShell 7 and `./Build-Help.ps1`; the generated offline bundle ships with the app.
+
+On a **fresh disposable** install only, before you enroll anyone, run `python3 tests/check-account-pages.py --fresh-disposable-port 8080` to exercise enrollment, login, administration, account settings and logout. This test creates accounts and changes settings. Use a separate Compose project and volume for the test.
+
+This preview is intended for trusted internal networks and comes without warranty. See [security reporting](SECURITY.md).

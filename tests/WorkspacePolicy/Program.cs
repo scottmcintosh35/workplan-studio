@@ -1,0 +1,55 @@
+using System.Text.Json.Nodes;
+if (AccountName.Normalize(@"TEAM\example","team")!="example" ||
+    AccountName.Normalize(@"TEAM\example",null)!="" ||
+    AccountName.Normalize(@"Other\example","team")!="" ||
+    AccountName.Normalize(@"team\one\two","team")!="" ||
+    AccountName.Normalize("example",null)!="example") throw new Exception("Account namespace policy");
+Console.WriteLine("Passed configurable account namespace");
+var original=JsonNode.Parse("""[{"key":"p","name":"Project","budget":100,"tasks":[{"id":1,"resource":"alex","progress":0},{"id":2,"resource":"sam","progress":0}],"boards":[{"id":"plan","cards":[{"id":"a","assignees":["alex"],"progress":"Not started"},{"id":"b","assignees":["sam"],"progress":"Not started"}]}]}]""")!.AsArray();
+var contributor=new LocalActor(Guid.NewGuid(),"alex","Contributor",false,["projects.view","tasks.assigned","planner.access"]);
+var viewer=contributor with{Role="Viewer",Grants=["projects.view","planner.access"]};
+void Check(string name,LocalActor actor,Action<JsonArray> edit,bool allow){
+    var draft=original.DeepClone().AsArray();edit(draft);
+    if(WorkspaceAccess.MayWrite(actor,original,draft)!=allow)throw new Exception(name);
+    Console.WriteLine("Passed "+name);
+}
+Check("assigned task",contributor,p=>p[0]["tasks"][0]["progress"]=70,true);
+Check("other task",contributor,p=>p[0]["tasks"][1]["progress"]=70,false);
+Check("assign self then edit",contributor,p=>{p[0]["tasks"][1]["resource"]="alex";p[0]["tasks"][1]["progress"]=70;},false);
+Check("editor cannot alter project budget",contributor,p=>p[0]["budget"]=1,false);
+Check("Viewer denied",viewer,p=>p[0]["tasks"][0]["progress"]=70,false);
+Check("assigned Planner card",contributor,p=>p[0]["boards"][0]["cards"][0]["progress"]="Completed",true);
+Check("other Planner card",contributor,p=>p[0]["boards"][0]["cards"][1]["progress"]="Completed",false);
+Check("resource permission",contributor,p=>p[0]["roster"]=new JsonArray(),false);
+var restricted=viewer with{Grants=["projects.view"]};
+var projected=original.DeepClone().AsArray();
+WorkspaceAccess.Project(projected,restricted);
+if(projected[0]["boards"]!=null||!WorkspaceAccess.RestorePrivate(original,projected,restricted)||!JsonNode.DeepEquals(original,projected))throw new Exception("Private boards lost");
+if(WorkspaceAccess.RestorePrivate(original,projected,restricted))throw new Exception("Private boards accepted in client submission");
+Console.WriteLine("Passed protected field projection and preservation");
+
+var signingKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+var originalArchive=JsonNode.Parse("""{"version":1,"source":1,"references":{"1":"test"},"project":{"name":"Test","tasks":[{"id":1,"name":"Pack sample kit"}]}}""")!.AsObject();
+var archiveBytes=LocalAccounts.SignArchive(originalArchive,signingKey);
+if(!JsonNode.DeepEquals(originalArchive,LocalAccounts.OpenArchive(archiveBytes,signingKey)))throw new Exception("Archive round trip");
+archiveBytes[^1]^=1;
+if(LocalAccounts.OpenArchive(archiveBytes,signingKey)!=null)throw new Exception("Modified archive accepted");
+Console.WriteLine("Passed signed archive round trip and modified-file rejection");
+await AccountRenderChecks.Run();
+void CheckSchedule(int expected,params (string Key,string Value)[] fields){
+    using var command=new Microsoft.Data.SqlClient.SqlCommand();
+    var form=new FormCollection(fields.ToDictionary(x=>x.Key,x=>(Microsoft.Extensions.Primitives.StringValues)x.Value));
+    int actual=LocalAccounts.BindScheduleForm(command,form);
+    if(actual!=expected||command.Parameters.Contains("@sid"))throw new Exception("Schedule validation failed: "+actual);
+    if(expected==200 && fields.Any(f=>f.Key=="import") && !Equals(command.Parameters["@import"].Value,true))
+        throw new Exception("Missing legacy import flag");
+}
+CheckSchedule(200,("gantt","custom"),("ganttProjects","[\"p\"]"),("sid","other-account"));
+CheckSchedule(200,("calendar","selected"),("projects","[]"),("import","1"));
+CheckSchedule(200,("planner","plan"));
+CheckSchedule(200,("gantt","custom"),("ganttProjects","[\"p\"]"),("groupName","Meeting"));
+CheckSchedule(200,("groupAction","delete"),("oldName","Meeting"),("expected","000000000000002A"));
+CheckSchedule(400,("groupAction","delete"),("oldName","Meeting"),("expected","broken"));
+CheckSchedule(400,("gantt","custom"),("ganttProjects","{}"));
+CheckSchedule(400,("calendar","invalid"));
+Console.WriteLine("Passed schedule scopes, selected projects, legacy import, groups, account isolation and invalid inputs.");

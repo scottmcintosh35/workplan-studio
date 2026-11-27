@@ -1,0 +1,16 @@
+**
+!app/
+!app/*.cs
+!app/*.csproj
+!app/packages.lock.json
+!web/
+!web/*.js
+web/exceljs.min.js
+!web/*.css
+!web/*.html
+!schema/
+!schema/*.sql
+!tools/
+!tools/excel.py
+!notices/
+!notices/**
