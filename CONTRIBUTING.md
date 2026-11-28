@@ -1,3 +1,5 @@
 # Contributing
-This is an unpublished review copy. The license and contribution terms are pending rights-holder approval. Please wait for published terms before submitting code.
+
+Workplan Studio’s original code and documentation are licensed under the [MIT License](LICENSE). When changing third-party code, preserve its license and attribution notices.
+
 Use fictional fixtures and test accounts. Test permission checks on the server as well as the client. Follow the verification commands in the README.

@@ -10,7 +10,9 @@ The optional SQL Server 2022 Express container is proprietary and downloaded dir
 
 System fonts are requested from the operating system. No font files or vendor screenshots are shipped. The ribbon uses inline path drawings and CSS. The product-comparison register and previous screenshots were omitted. Only the synthetic screenshot in docs is included.
 
-The optional upstream ExcelJS browser bundle is fetched during build and integrity checked. ExcelJS 4.4.0 declares MIT; see notices/ExcelJS.txt. Its built browser distribution contains additional dependencies and embedded notices. Preserve those comments. Before distributing compiled images, complete a transitive browser-bundle notice inventory. The source repository contains the downloader, not a copy of that bundle.
+The standard Docker build downloads ExcelJS 4.4.0 from the npm registry, verifies the package archive against its pinned SHA-256 checksum, and extracts the browser bundle for inclusion in the app image. The source repository includes the [download script](tools/excel.py) and the [upstream MIT notice](notices/ExcelJS.txt).
+
+The browser bundle contains additional dependencies and embedded notices. Preserve those comments. Before distributing a compiled image, complete the license and attribution inventory for the dependencies in the bundle.
 
 ## Locked NuGet dependencies
 
