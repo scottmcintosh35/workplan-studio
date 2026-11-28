@@ -4,7 +4,7 @@ Workplan Studio is a self-hosted scheduling and team task-board workspace. The s
 
 ![Fictional community garden schedule](docs/sample-schedule.png)
 
-**Release status:** private review. The rights holder and license are pending. There is no grant of public redistribution rights for the original application at this stage. Third-party software retains its own terms in [the notices](THIRD-PARTY-NOTICES.md).
+Copyright (c) 2026 Scott McIntosh. Workplan Studio’s original code and documentation are available under the [MIT License](LICENSE). For dependencies and their separate terms, see the [third-party notices](THIRD-PARTY-NOTICES.md).
 
 **Linux feature scope:** the host implements workspace read/write, local accounts, account-specific schedule preferences, Planner plans and settings, and native project archives. Some commands inherited from the scheduler still depend on services exclusive to its previous host and can return HTTP 501, including certain collaboration, conversion and feedback operations. This package does not include an MPP converter or a directory-authentication service.
 

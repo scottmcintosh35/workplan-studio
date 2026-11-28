@@ -1,6 +1,6 @@
 # Third-party notices
 
-Workplan Studio original code has no distribution license yet. These notices cover third-party components only.
+Copyright (c) 2026 Scott McIntosh. The [MIT License](LICENSE) covers Workplan Studio’s original code and documentation. The third-party components listed below retain their respective licenses and notices.
 
 ## Database and platform
 
@@ -14,7 +14,7 @@ The optional upstream ExcelJS browser bundle is fetched during build and integri
 
 ## Locked NuGet dependencies
 
-License declarations below come from the exact .nupkg metadata. Packages expressing file-based terms require separate review. Included upstream license and third-party notice files are in notices/nuget/. No blanket compatibility determination is possible until the project license is chosen.
+License declarations below come from the exact .nupkg metadata. Packages expressing file-based terms require separate review. Included upstream license and third-party notice files are in notices/nuget/.
 
 | Package | Version | Upstream declaration |
 | --- | --- | --- |
