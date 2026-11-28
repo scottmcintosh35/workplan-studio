@@ -24,18 +24,30 @@ jobs:
             -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts
           api=https://127.0.0.1:19443/api
           curl -kfsS --retry 30 --retry-all-errors --retry-delay 2 "$api/status" >/dev/null
+          api_call() {
+            local body code
+            body=$(mktemp)
+            code=$(curl -ksS -H 'Origin: https://127.0.0.1:19443' -H 'Referer: https://127.0.0.1:19443/' -o "$body" -w '%{http_code}' "$@") || return 1
+            if [[ $code != 2* ]]; then
+              printf 'Portainer request to %s returned %s: ' "${!#}" "$code" >&2
+              jq -r '.message // "unknown error"' "$body" >&2 || true
+              return 1
+            fi
+            cat "$body"
+            rm -f "$body"
+          }
           credentials=$(jq -nc --arg pw "$(openssl rand -hex 32)" '{Username:"admin",Password:$pw}')
-          curl -kfsS -H 'Content-Type: application/json' -d "$credentials" "$api/users/admin/init" >/dev/null
-          jwt=$(curl -kfsS -H 'Content-Type: application/json' -d "$credentials" "$api/auth" | jq -er .jwt)
+          api_call -H 'Content-Type: application/json' -d "$credentials" "$api/users/admin/init" >/dev/null
+          jwt=$(api_call -H 'Content-Type: application/json' -d "$credentials" "$api/auth" | jq -er .jwt)
           auth="Authorization: Bearer $jwt"
-          endpoint=$(curl -kfsS -H "$auth" -F Name=disposable -F EndpointCreationType=1 "$api/endpoints" | jq -er .Id)
+          endpoint=$(api_call -H "$auth" -F Name=disposable -F EndpointCreationType=1 "$api/endpoints" | jq -er .Id)
           lan=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++)if($i=="src"){print $(i+1); exit}}')
           payload=$(jq -nc --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" \
             --arg lan "$lan" --arg sa "Az1_$(openssl rand -hex 24)" --arg app "Az1_$(openssl rand -hex 24)" \
             '{Name:"portainer-smoke",RepositoryURL:$url,RepositoryReferenceName:$ref,ComposeFile:"compose.portainer.yaml",
               Env:([{LAN_IP:$lan,ACCEPT_SQL_EULA:"Y",MSSQL_SA_PASSWORD:$sa,PLANNER_APP_PASSWORD:$app}
               | to_entries[] | {name:.key,value:.value}])}')
-          curl -kfsS --max-time 1200 -H "$auth" -H 'Content-Type: application/json' -d "$payload" \
+          api_call --max-time 1200 -H "$auth" -H 'Content-Type: application/json' -d "$payload" \
             "$api/stacks/create/standalone/repository?endpointId=$endpoint" >/dev/null
           for service in compile init; do
             id=$(docker ps -aq --filter label=com.docker.compose.project=portainer-smoke --filter label=com.docker.compose.service=$service)
