@@ -50,6 +50,13 @@ jobs:
               | to_entries[] | {name:.key,value:.value}])}')
           api_call --max-time 1200 -H "$auth" -H 'Content-Type: application/json' -d "$payload" \
             "$api/stacks/create/standalone/repository?endpointId=$endpoint" >/dev/null
+          # Portainer can acknowledge the stack while its containers are still starting.
+          for attempt in {1..120}; do
+            id=$(docker ps -aq --filter label=com.docker.compose.project=portainer-smoke --filter label=com.docker.compose.service=init)
+            if [[ -n $id && $(docker inspect -f '{{.State.Status}}' "$id") = exited ]]; then break; fi
+            if docker ps -a --filter label=com.docker.compose.project=portainer-smoke --format '{{.Status}}' | grep -Eq 'Exited \([1-9]|\(unhealthy\)'; then exit 1; fi
+            sleep 5
+          done
           for service in compile init; do
             id=$(docker ps -aq --filter label=com.docker.compose.project=portainer-smoke --filter label=com.docker.compose.service=$service)
             test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$id")" = 'exited 0'
