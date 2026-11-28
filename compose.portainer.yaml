@@ -1,0 +1,90 @@
+# Standalone stack for local and remote Portainer Docker environments.
+# Compile the pinned source on the target engine without Compose build support.
+x-runtime: &runtime
+  image: mcr.microsoft.com/dotnet/aspnet:10.0-noble
+  platform: linux/amd64
+  user: app
+  working_dir: /release/v0.1.0
+  volumes:
+    - release-files:/release:ro
+
+x-database: &database
+  SQL_HOST: sql,1433
+  SQL_TRUST_CERT: "true"
+  PLANNER_APP_PASSWORD: ${PLANNER_APP_PASSWORD:?Set a strong application database password}
+
+services:
+  compile:
+    image: mcr.microsoft.com/dotnet/sdk:10.0-noble
+    platform: linux/amd64
+    restart: "no"
+    volumes:
+      - release-files:/release
+    entrypoint: ["/bin/bash", "-euc"]
+    command:
+      - |
+        if test -f /release/v0.1.0/Foundation.dll; then exit 0; fi
+        apt-get update -qq
+        apt-get install -y --no-install-recommends git python3 libargon2-1
+        cd "$$(mktemp -d)"
+        git clone --depth 1 --branch v0.1.0 https://github.com/scottmcintosh35/workplan-studio.git src
+        cd src
+        test "$$(git rev-parse HEAD)" = 33ebc50ced6ec94cd998398c799a7f76c36d7bb4
+        python3 tools/excel.py
+        dotnet restore app --locked-mode
+        stage=$$(mktemp -d /release/build.XXXXXX)
+        dotnet publish app --no-restore -c Release -o "$$stage"
+        cp -L /usr/lib/x86_64-linux-gnu/libargon2.so.1 "$$stage/"
+        cp -r LICENSE THIRD-PARTY-NOTICES.md notices "$$stage/"
+        cp /usr/share/doc/libargon2-1/copyright "$$stage/notices/argon2-copyright"
+        chmod 755 "$$stage"
+        mv -T "$$stage" /release/v0.1.0
+
+  sql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      MSSQL_PID: Express
+      ACCEPT_EULA: ${ACCEPT_SQL_EULA:?Review the SQL Server license and set Y if accepted}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set a strong SQL administrator password}
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q 'SELECT 1' >/dev/null"]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+      start_period: 40s
+
+  init:
+    <<: *runtime
+    depends_on:
+      compile:
+        condition: service_completed_successfully
+      sql:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      <<: *database
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set a strong SQL administrator password}
+    command: ["dotnet", "Foundation.dll", "db-init"]
+
+  app:
+    <<: *runtime
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      <<: *database
+      APP_BASE_URL: http://${LAN_IP:?Set the Docker host LAN IPv4 address}:${WEB_PORT:-18082}
+      COOKIE_SECURE: "false"
+      ASPNETCORE_HTTP_PORTS: "8080"
+    ports:
+      - "${LAN_IP:?Set the Docker host LAN IPv4 address}:${WEB_PORT:-18082}:8080"
+    command: ["dotnet", "Foundation.dll"]
+
+volumes:
+  release-files:
+  sql-data:

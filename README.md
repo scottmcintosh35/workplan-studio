@@ -1,5 +1,26 @@
 # Workplan Studio
 
+## Install with Portainer on a LAN
+
+Use this option for a **new** installation on an x86-64 Linux Docker Standalone host, including a host managed through Portainer Agent. The stack builds Workplan Studio v0.1.0 from pinned public source on that host. Allow outbound access for the vendor images, source and build dependencies. Choose a unique stack name and an unused LAN port. Restrict that port to your administrator’s workstation until first-admin enrollment is complete.
+
+1. In Portainer select the target Docker environment, then **Stacks → Add stack → Repository** (Git repository). Give it a name such as `workplan-lan`.
+2. Enter `https://github.com/scottmcintosh35/workplan-studio` as the repository URL, `refs/heads/main` as the reference and `compose.portainer.yaml` as the Compose path. Use this single file.
+3. Add the following stack environment variables. Keep the database passwords in your password manager and reuse them on redeployment.
+
+   | Variable | Value |
+   | --- | --- |
+   | `LAN_IP` | The LAN IPv4 address assigned to the **target Docker host**. |
+   | `WEB_PORT` | An available TCP port. Defaults to `18082`. |
+   | `MSSQL_SA_PASSWORD` | A unique password for SQL administration. |
+   | `PLANNER_APP_PASSWORD` | A different unique password for the app’s SQL login. For each password use 24–64 random characters including uppercase, lowercase and digits. |
+   | `ACCEPT_SQL_EULA` | Set to `Y` if you accept the [SQL Server container terms](https://go.microsoft.com/fwlink/?linkid=857698). |
+
+4. Click **Deploy the stack**. The first deployment downloads and compiles the source. Once SQL is healthy, `init` creates the schema and verifies the application login. The web service starts after initialization succeeds. **Exited (0)** is expected for both `compile` and `init`. If deployment fails, inspect the logs for the first failed service, correct the setting and redeploy with the same stack name, passwords and volumes.
+5. From an allowed LAN workstation, open `http://SERVER_LAN_IP:18082/ready` using your chosen address and port. Once it returns `"ready":true`, visit `/setup` at the same address, create your first administrator and sign in. Users can now open the site directly without an SSH tunnel. HTTP exposes credentials and cookies to network observers. Use this configuration on a trusted test LAN and use HTTPS for regular team access.
+
+SQL uses a persistent stack-scoped volume and has no host port. Reuse the stack to retain accounts and projects. The compiled application uses a separate cache volume. This recipe pins application version v0.1.0; pulling the stack definition from Git does not automatically change the pinned application version. Follow the backup instructions before upgrades.
+
 ## Ubuntu terminal and direct LAN access
 
 For a fresh install, clone the source in an Ubuntu terminal with Git installed:
