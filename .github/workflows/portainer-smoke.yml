@@ -1,0 +1,58 @@
+name: Portainer source stack smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      accept_sql_eula:
+        description: I accept the Microsoft SQL Server container terms for this disposable test
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    if: inputs.accept_sql_eula
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy through a disposable Portainer CE server
+        shell: bash
+        run: |
+          set -eu -o pipefail
+          docker run -d --name portainer -p 127.0.0.1:19443:9443 \
+            -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts
+          api=https://127.0.0.1:19443/api
+          curl -kfsS --retry 30 --retry-all-errors --retry-delay 2 "$api/status" >/dev/null
+          credentials=$(jq -nc --arg pw "$(openssl rand -hex 32)" '{Username:"admin",Password:$pw}')
+          curl -kfsS -H 'Content-Type: application/json' -d "$credentials" "$api/users/admin/init" >/dev/null
+          jwt=$(curl -kfsS -H 'Content-Type: application/json' -d "$credentials" "$api/auth" | jq -er .jwt)
+          auth="Authorization: Bearer $jwt"
+          endpoint=$(curl -kfsS -H "$auth" -F Name=disposable -F EndpointCreationType=1 "$api/endpoints" | jq -er .Id)
+          lan=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++)if($i=="src"){print $(i+1); exit}}')
+          payload=$(jq -nc --arg url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF" \
+            --arg lan "$lan" --arg sa "Az1_$(openssl rand -hex 24)" --arg app "Az1_$(openssl rand -hex 24)" \
+            '{Name:"portainer-smoke",RepositoryURL:$url,RepositoryReferenceName:$ref,ComposeFile:"compose.portainer.yaml",
+              Env:([{LAN_IP:$lan,ACCEPT_SQL_EULA:"Y",MSSQL_SA_PASSWORD:$sa,PLANNER_APP_PASSWORD:$app}
+              | to_entries[] | {name:.key,value:.value}])}')
+          curl -kfsS --max-time 1200 -H "$auth" -H 'Content-Type: application/json' -d "$payload" \
+            "$api/stacks/create/standalone/repository?endpointId=$endpoint" >/dev/null
+          for service in compile init; do
+            id=$(docker ps -aq --filter label=com.docker.compose.project=portainer-smoke --filter label=com.docker.compose.service=$service)
+            test "$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$id")" = 'exited 0'
+          done
+          url="http://$lan:18082"
+          curl --noproxy '*' -fsS --retry 20 --retry-all-errors --retry-delay 2 "$url/ready" | jq -e '.ready == true'
+          curl --noproxy '*' -fsS "$url/setup" | grep -Fi 'Create administrator account' >/dev/null
+          # A second network namespace accesses the host LAN binding without a tunnel.
+          docker run --rm curlimages/curl:8.12.1 -fsS "$url/ready" | jq -e '.ready == true'
+          sql=$(docker ps -q --filter label=com.docker.compose.project=portainer-smoke --filter label=com.docker.compose.service=sql)
+          test -z "$(docker port "$sql")"
+      - name: Show container states on failure
+        if: failure()
+        run: |
+          docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+          for service in compile init sql; do
+            id=$(docker ps -aq --filter label=com.docker.compose.project=portainer-smoke --filter label=com.docker.compose.service=$service)
+            if test -n "$id"; then docker logs --tail 40 "$id"; fi
+          done
