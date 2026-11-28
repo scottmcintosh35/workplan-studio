@@ -1,5 +1,37 @@
 # Workplan Studio
 
+## Ubuntu terminal and direct LAN access
+
+For a fresh install, clone the source in an Ubuntu terminal with Git installed:
+
+```sh
+git clone https://github.com/scottmcintosh35/workplan-studio.git
+cd workplan-studio
+```
+
+Follow [Install with optional Express on Ubuntu](#install-with-optional-express-on-ubuntu) to initialize the database and enroll the first administrator privately. For an existing install, use its current Compose directory, database and `.env`.
+
+For direct browser access on a trusted test LAN, find the server address with `ip -br -4 addr` and choose an unused port such as 18082. Edit the following entries with `nano .env`. Replace `SERVER_LAN_IP` in both places with the server’s LAN IPv4 address.
+
+```dotenv
+BIND_ADDRESS=SERVER_LAN_IP
+WEB_PORT=18082
+APP_BASE_URL=http://SERVER_LAN_IP:18082
+COOKIE_SECURE=false
+```
+
+Apply the settings and check the published address:
+
+```sh
+sudo docker compose -f compose.yaml -f compose.express.yaml up -d --no-deps app
+sudo docker compose -f compose.yaml -f compose.express.yaml port app 8080
+```
+
+On a LAN workstation, open `http://SERVER_LAN_IP:18082/ready` and check for `"ready":true`, then sign in at `http://SERVER_LAN_IP:18082`. Users can close the terminal and use this address without an SSH tunnel. Restrict access to intended clients. Plain HTTP exposes credentials and session cookies to network observers. Use HTTPS for regular team use.
+
+For later updates, run `git pull --ff-only` in the cloned directory on `main`. This downloads new source. To deploy it, follow [Configuration and recovery](#configuration-and-recovery) for backup and database updates, then rebuild with `sudo docker compose -f compose.yaml -f compose.express.yaml up -d --build app`. A directory unpacked from a ZIP or tarball needs a separate Git checkout for future pulls.
+
+
 Workplan Studio is a self-hosted scheduling and team task-board workspace. The scheduler includes linked tasks, working calendars, a Gantt chart, baselines and resource views. The team board has buckets, assignments, a grid and a calendar. Administrators can change the workspace title, manage local users and review account events.
 
 ![Fictional community garden schedule](docs/sample-schedule.png)
