@@ -41,6 +41,19 @@ unrelated[0]!["tasks"]![0]!["progress"]=25;
 LocalAccounts.SyncSchedulerAssignments(source,unrelated);
 if(!JsonNode.DeepEquals(source[0]!["boards"],unrelated[0]!["boards"]))throw new Exception("Unrelated progress changed assignments");
 Console.WriteLine("Passed linked assignment additions, removals, multiple plans, legacy links, case duplicates, board-only assignees and unrelated edits.");
+var linked = JsonNode.Parse("""[{"key":"p","tasks":[{"id":1,"resource":"retain, former"}],"boards":[{"cards":[{"id":"a","link":"original-1","assignees":["former","cardOnly"]}]},{"cards":[{"id":"b","link":"original-1","assignees":["former"]}]}]}]""")!.AsArray();
+var editCard = linked.DeepClone().AsArray();
+editCard[0]!["boards"]![0]!["cards"]![0]!["assignees"]=JsonNode.Parse("""["cardOnly","newUser","NEWUSER"]""");
+LocalAccounts.SyncPlannerAssignments(linked,editCard);
+LocalAccounts.SyncSchedulerAssignments(linked,editCard);
+if(editCard[0]!["tasks"]![0]!["resource"]!.ToString()!="retain, newUser" ||
+   editCard[0]!["boards"]![1]!["cards"]![0]!["assignees"]!.ToJsonString()!="""["retain","newUser"]""")
+    throw new Exception("Planner assignment delta or sibling propagation failed");
+var detached=linked.DeepClone().AsArray();
+detached[0]!["boards"]![0]!["cards"]![0]!["link"]=null;
+LocalAccounts.SyncPlannerAssignments(linked,detached);
+if(!JsonNode.DeepEquals(linked[0]!["tasks"],detached[0]!["tasks"]))throw new Exception("Unlink changed resources");
+Console.WriteLine("Passed Planner-to-Scheduler assignment additions, removals, case folding, independent assignments, sibling propagation and unlink.");
 var signingKey=System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
 var originalArchive=JsonNode.Parse("""{"version":1,"source":1,"references":{"1":"test"},"project":{"name":"Test","tasks":[{"id":1,"name":"Pack sample kit"}]}}""")!.AsObject();
 var archiveBytes=LocalAccounts.SignArchive(originalArchive,signingKey);
