@@ -20,8 +20,10 @@ jobs:
         shell: bash
         run: |
           set -eu -o pipefail
+          password=$(openssl rand -hex 32)
+          hash=$(htpasswd -nbBC 10 admin "$password" | cut -d: -f2)
           docker run -d --name portainer -p 127.0.0.1:19443:9443 \
-            -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts
+            -v /var/run/docker.sock:/var/run/docker.sock portainer/portainer-ce:lts --admin-password "$hash"
           api=https://127.0.0.1:19443/api
           curl -kfsS --retry 30 --retry-all-errors --retry-delay 2 "$api/status" >/dev/null
           api_call() {
@@ -36,8 +38,7 @@ jobs:
             cat "$body"
             rm -f "$body"
           }
-          credentials=$(jq -nc --arg pw "$(openssl rand -hex 32)" '{Username:"admin",Password:$pw}')
-          api_call -H 'Content-Type: application/json' -d "$credentials" "$api/users/admin/init" >/dev/null
+          credentials=$(jq -nc --arg pw "$password" '{Username:"admin",Password:$pw}')
           jwt=$(api_call -H 'Content-Type: application/json' -d "$credentials" "$api/auth" | jq -er .jwt)
           auth="Authorization: Bearer $jwt"
           endpoint=$(api_call -H "$auth" -F Name=disposable -F EndpointCreationType=1 "$api/endpoints" | jq -er .Id)
