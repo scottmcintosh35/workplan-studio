@@ -27,7 +27,7 @@ static partial class LocalAccounts
     static CookieOptions Options() => new() { HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = Secure, Path = "/" };
     // Generic code whose source is public. planner.js (permission-gated), help.js and help-content.js
     // (branded per site) and the site configuration scripts still go through the session check.
-    static readonly HashSet<string> PublicScripts = ["/accounts.js", "/meeting.js", "/planner-model.js", "/directory.js", "/exceljs.min.js"];
+    static readonly HashSet<string> PublicScripts = ["/compat.js", "/accounts.js", "/meeting.js", "/planner-model.js", "/directory.js", "/exceljs.min.js"];
     internal static bool PublicAsset(string path) => PublicScripts.Contains(path) ||
         Path.GetExtension(path).ToLowerInvariant() is ".css" or ".png" or ".svg" or ".ico" or ".woff" or ".woff2";
     public static void Configure(WebApplicationBuilder b)
@@ -66,18 +66,20 @@ static partial class LocalAccounts
     }
     public static void Install(WebApplication app)
     {
-        // Warn at startup if index.html has drifted from the fragments the server rewrites per user.
+        // Warn at startup if index.html or workspace.js has drifted from the fragments the server rewrites per user.
         var shell = Path.Combine(app.Environment.WebRootPath, "index.html");
-        if (File.Exists(shell) && MissingShellAnchors(File.ReadAllText(shell)) is { Length: > 0 } missing)
-            app.Logger.LogWarning("index.html no longer contains {Count} fragment(s) the server rewrites per user; those UI adjustments are not applied: {Missing}", missing.Length, string.Join(" | ", missing));
+        var script = Path.Combine(app.Environment.WebRootPath, "workspace.js");
+        if (File.Exists(shell) && File.Exists(script) && MissingShellAnchors(File.ReadAllText(shell), File.ReadAllText(script)) is { Length: > 0 } missing)
+            app.Logger.LogWarning("index.html/workspace.js no longer contain {Count} fragment(s) the server rewrites per user; those UI adjustments are not applied: {Missing}", missing.Length, string.Join(" | ", missing));
         // Compute the decoy hash off the request path so the first failed sign-in is not slower.
         _ = Task.Run(() => LocalPassword.Decoy);
         // TLS terminates at nginx. Stamp all outbound cookies without trusting client proxy headers.
         if (Secure)
             app.UseCookiePolicy(new CookiePolicyOptions { Secure = CookieSecurePolicy.Always });
         // Security headers for every response, including static files and /ready.
-        // The CSP leaves script and style sources open because index.html still uses inline code;
-        // it restricts framing, plugins, <base> and form targets, which the pages never need.
+        // Scripts may only come from this site: no inline scripts, event-handler attributes, eval or
+        // third-party script hosts, which blocks most XSS payloads. Styles stay unrestricted because the
+        // pages and print windows use inline style attributes and elements.
         app.Use((c, next) =>
         {
             var h = c.Response.Headers;
@@ -86,7 +88,7 @@ static partial class LocalAccounts
             h["Referrer-Policy"] = "same-origin";
             h["Cross-Origin-Opener-Policy"] = "same-origin";
             h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
-            h.ContentSecurityPolicy = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
+            h.ContentSecurityPolicy = "script-src 'self'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
             if (Secure)
                 h.StrictTransportSecurity = "max-age=15552000";
             return next(c);
@@ -156,6 +158,17 @@ static partial class LocalAccounts
                         string html = await File.ReadAllTextAsync(Path.Combine(app.Environment.WebRootPath, "index.html"));
                         html = RenderWorkspace(c, html, actor);
                         response = Results.Content(html, "text/html; charset=utf-8");
+                    }
+                }
+                else if (get && path == "/workspace.js")
+                {
+                    // Adjusted per user, so it is served here (with no-store) rather than as a static file.
+                    if (!actor.Can("projects.view"))
+                        response = Error(403, "View projects permission required.");
+                    else
+                    {
+                        var js = await File.ReadAllTextAsync(Path.Combine(app.Environment.WebRootPath, "workspace.js"));
+                        response = Results.Content(AdaptScript(js, actor), "text/javascript; charset=utf-8");
                     }
                 }
                 else if (get && path is ("/help.html" or "/help.js" or "/help-content.js"))

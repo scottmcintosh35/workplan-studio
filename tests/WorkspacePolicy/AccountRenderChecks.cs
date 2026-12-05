@@ -55,16 +55,20 @@ static class AccountRenderChecks
             if (path == "/")
             {
                 var body = content[(content.IndexOf("</header>", StringComparison.Ordinal) + 9)..];
-                if (body.Contains("/accounts.js") || body.Contains("if(!crypto.randomUUID)") ||
-                   !body.Contains("<title>'+esc(t.name)+'</title>"))
-                    throw new Exception("Header injection modified inline workspace or chart titles.");
+                // Injected head content stays in the head, and the page carries no inline scripts, which the
+                // Content-Security-Policy (script-src 'self') would block.
+                if (body.Contains("/accounts.js") || body.Contains("compat.js") ||
+                   !body.Contains("<script src=\"workspace.js\"></script>") ||
+                   System.Text.RegularExpressions.Regex.IsMatch(content, @"<script(?![^>]*\bsrc=)[^>]*>"))
+                    throw new Exception("Workspace page has inline scripts or misplaced head content.");
             }
             Console.WriteLine("Passed rendered page " + path.Split('?')[0]);
         }
-        // Every fragment the server rewrites must still exist in index.html, or the rewrite silently stops.
+        // Every fragment the server rewrites must still exist, or the rewrite silently stops.
         var shell = File.ReadAllText(Path.Combine(cwd, "web", "index.html"));
-        if (LocalAccounts.MissingShellAnchors(shell) is { Length: > 0 } missing)
-            throw new Exception("index.html no longer contains rewritten fragment(s): " + string.Join(" | ", missing));
+        var script = File.ReadAllText(Path.Combine(cwd, "web", "workspace.js"));
+        if (LocalAccounts.MissingShellAnchors(shell, script) is { Length: > 0 } missing)
+            throw new Exception("index.html/workspace.js no longer contain rewritten fragment(s): " + string.Join(" | ", missing));
         // A user without Planner or report access gets those parts removed or disabled.
         {
             await using var scope = app.Services.CreateAsyncScope();
@@ -76,14 +80,22 @@ static class AccountRenderChecks
             ctx.Items["appearance"] = new Appearance("Facilities & Planning", "Planning services");
             var limited = new LocalActor(Guid.NewGuid(), "val", "Viewer", false, ["projects.view"]);
             var html = LocalAccounts.RenderWorkspace(ctx, shell, limited);
+            var js = LocalAccounts.AdaptScript(script, limited);
             if (html.Contains("<script src=\"planner.js\"></script>") ||
-               !html.Contains("function view(mode){if(['report','bench'].includes(mode))return;") ||
-               !html.Contains("function reportDesigner(){return;") ||
-               !html.Contains("$('userPermissions').onclick=()=>location.assign('/admin/users');") ||
-               !html.Contains("document.getElementById('userPermissions').hidden=true;") ||
-               html.Contains("countyState.role!=='Administrator'"))
+               !html.Contains("#boardTab,[data-mode=planner]{display:none!important}") ||
+               !js.Contains("function view(mode){if(['report','bench'].includes(mode))return;") ||
+               !js.Contains("function reportDesigner(){return;") ||
+               !js.Contains("$('userPermissions').onclick=()=>location.assign('/admin/users');") ||
+               !js.Contains("document.getElementById('userPermissions').hidden=true;") ||
+               !js.Contains("document.title=state.title;") ||
+               js.Contains("countyState.role!=='Administrator'"))
                 throw new Exception("Per-user workspace adjustments were not applied.");
+            // A full-access user keeps Planner and reports.
+            var everything = new LocalActor(Guid.NewGuid(), "ada", "Administrator", false, ["projects.view", "projects.delete", "planner.access", "reports.view", "users.manage"]);
+            if (!LocalAccounts.RenderWorkspace(ctx, shell, everything).Contains("<script src=\"planner.js\"></script>") ||
+                LocalAccounts.AdaptScript(script, everything).Contains("function reportDesigner(){return;"))
+                throw new Exception("Full-access user lost Planner or reports.");
         }
-        Console.WriteLine("Passed per-user workspace adjustments and index.html fragment check");
+        Console.WriteLine("Passed per-user workspace adjustments, no inline scripts, and index.html/workspace.js fragment check");
     }
 }

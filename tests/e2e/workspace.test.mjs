@@ -158,6 +158,50 @@ test('permissions: Planner is hidden without access and viewers cannot save', as
   await page.context().close();
 });
 
+test('content security policy blocks inline scripts, and pages and Excel export still work', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+  // The browser enforces script-src 'self': an injected inline script and an inline event handler
+  // must not run. These are the usual shapes of an XSS payload.
+  const ran = await page.evaluate(async () => {
+    window.__inlineRan = false;
+    const s = document.createElement('script');
+    s.textContent = 'window.__inlineRan = true';
+    document.body.append(s);
+    const img = document.createElement('img');
+    img.setAttribute('onerror', 'window.__inlineRan = true');
+    img.src = 'data:,not-an-image';
+    document.body.append(img);
+    await new Promise(r => setTimeout(r, 300));
+    return window.__inlineRan;
+  });
+  assert.equal(ran, false, 'inline script executed despite the CSP');
+  page.problems = page.problems.filter(p => !p.includes('Content Security Policy'));
+
+  // Excel export uses the bundled ExcelJS library, which must work without eval.
+  await selectProject(page, 'E2E Garden');
+  await page.click('[data-tab="report"]');
+  const download = page.waitForEvent('download');
+  await page.click('#xlsxSave');
+  assert.match((await download).suggestedFilename(), /\.xlsx$/);
+
+  // Other pages carry the same policy and must not trip it.
+  const notPorted = [];
+  page.on('response', r => { if (r.status() === 501) notPorted.push(new URL(r.url()).pathname); });
+  for (const path of ['/admin/users', '/admin/audit', '/admin/settings', '/account', '/help.html']) {
+    await page.goto(base + path);
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(300);
+  }
+  // Help ratings call an endpoint the Linux host has not ported yet (HTTP 501); that request is
+  // known and logged by the browser. Anything else, including a CSP violation, fails the test.
+  assert.deepEqual([...new Set(notPorted)], ['/help-feedback.aspx']);
+  page.problems = page.problems.filter(p => !p.includes('status of 501'));
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
 test('logout asks for confirmation and ends the session', async () => {
   const page = await open();
   await signIn(page, admin);

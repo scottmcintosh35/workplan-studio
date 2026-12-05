@@ -62,9 +62,7 @@ static partial class LocalAccounts
         var brand = Brand(c);
         html = Regex.Replace(html, @"<title>[^<]*</title>", _ => "<title>" + E(brand.Label) + "</title><link rel='stylesheet' href='/accounts.css'><script defer src='/accounts.js'></script>", RegexOptions.None, TimeSpan.FromSeconds(1));
         html = Regex.Replace(html, "(<b id=\"siteTitle\">)[^<]*(</b><span class=\"product-name\">)[^<]*(</span>)", m => m.Groups[1].Value + E(brand.Label) + m.Groups[2].Value + E(brand.Subtitle) + m.Groups[3].Value);
-        workspace = workspace.Replace(TitleSuffix, "document.title=state.title;");
         var menu = "<details class='account-menu'><summary>" + E(actor.Name) + " <span class='role-badge'>" + E(actor.Role) + "</span> <span aria-hidden='true'>&#x25BE;</span></summary><section><a href='/account'>My account</a>" + (actor.Can("users.manage") ? "<a href='/admin/users'>Users</a><a href='/admin/settings'>Settings</a>" : "") + Form(c, "", "Log out", "/logout") + "</section></details>";
-        workspace = workspace.Replace(RoleStatus, "state.online", StringComparison.Ordinal);
         return html.Replace(HeaderEnd, "</button>" + menu + "</header>", StringComparison.Ordinal) + workspace;
     }
 }
