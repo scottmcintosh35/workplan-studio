@@ -134,6 +134,15 @@ python3 tests/deployment.py
 dotnet run --project tests/WorkspacePolicy
 ```
 
+Browser tests need a **fresh, disposable** install (they enroll the first administrator) and Chromium:
+
+```sh
+cd tests/e2e && npm ci && npx playwright install chromium
+E2E_BASE_URL=http://127.0.0.1:8080 npm test
+```
+
+In CI they run only after the repository variable `ACCEPT_SQL_EULA` is set to `Y`, which accepts the SQL Server container terms for the disposable test database.
+
 For tests with an offline NuGet mirror, use `dotnet restore tests/WorkspacePolicy --source /path/to/feed -p:NuGetAudit=false` and then `dotnet run --no-restore --project tests/WorkspacePolicy`. Re-enable dependency auditing before releasing. Optional help edits can be rebuilt using PowerShell 7 and `./Build-Help.ps1`; the generated offline bundle ships with the app.
 
 On a **fresh disposable** install only, before you enroll anyone, run `python3 tests/check-account-pages.py --fresh-disposable-port 8080` to exercise enrollment, login, administration, account settings and logout. This test creates accounts and changes settings. Use a separate Compose project and volume for the test.

@@ -24,10 +24,9 @@ jobs:
       - name: Build
         run: dotnet build app -c Release --no-restore
       - name: Workspace policy and page rendering checks
-        # The render checks read web/index.html relative to the working directory, so run from the repo root.
-        run: |
-          dotnet build tests/WorkspacePolicy -c Release -o "$RUNNER_TEMP/policy"
-          dotnet "$RUNNER_TEMP/policy/WorkspacePolicy.dll"
+        run: dotnet run -c Release --project tests/WorkspacePolicy
+      - name: Planner directory checks
+        run: node tests/directory.cjs
       - name: Compose configuration checks
         run: python3 tests/deployment.py
   image:
@@ -37,3 +36,55 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build container image
         run: docker build -t workplan-studio:ci .
+  browser:
+    # Needs a disposable SQL Server container. Runs only after the repository owner accepts the
+    # Microsoft SQL Server container terms by setting the repository variable ACCEPT_SQL_EULA=Y
+    # (Settings > Secrets and variables > Actions > Variables).
+    if: vars.ACCEPT_SQL_EULA == 'Y'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Argon2 runtime library
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libargon2-1
+      - name: Build the app
+        run: |
+          python3 tools/excel.py
+          dotnet restore app --locked-mode
+          dotnet publish app --no-restore -c Release -o "$RUNNER_TEMP/app"
+      - name: Start a disposable SQL Server and initialize a fresh database
+        run: |
+          set -eu
+          export MSSQL_SA_PASSWORD="Az1_$(openssl rand -hex 24)" PLANNER_APP_PASSWORD="Az1_$(openssl rand -hex 24)"
+          echo "::add-mask::$MSSQL_SA_PASSWORD"
+          echo "::add-mask::$PLANNER_APP_PASSWORD"
+          printf 'MSSQL_SA_PASSWORD=%s\nPLANNER_APP_PASSWORD=%s\n' "$MSSQL_SA_PASSWORD" "$PLANNER_APP_PASSWORD" >> "$GITHUB_ENV"
+          docker run -d --name sql -e ACCEPT_EULA=Y -e MSSQL_PID=Express -e "MSSQL_SA_PASSWORD=$MSSQL_SA_PASSWORD" \
+            -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
+          for i in $(seq 60); do
+            docker exec -e SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q 'SELECT 1' >/dev/null 2>&1 && break
+            sleep 3
+          done
+          cd "$RUNNER_TEMP/app"
+          SQL_HOST=127.0.0.1,1433 SQL_TRUST_CERT=true dotnet Foundation.dll db-init
+      - name: Start the app
+        run: |
+          cd "$RUNNER_TEMP/app"
+          SQL_HOST=127.0.0.1,1433 SQL_TRUST_CERT=true APP_BASE_URL=http://127.0.0.1:8080 ASPNETCORE_HTTP_PORTS=8080 \
+            nohup dotnet Foundation.dll > "$RUNNER_TEMP/app.log" 2>&1 &
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/ready
+      - name: Browser tests
+        working-directory: tests/e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          E2E_BASE_URL=http://127.0.0.1:8080 npm test
+      - name: Show app log on failure
+        if: failure()
+        run: tail -n 100 "$RUNNER_TEMP/app.log" || true

@@ -1,0 +1,11 @@
+{
+  "name": "workplan-studio-e2e",
+  "private": true,
+  "description": "Browser tests for Workplan Studio. Run against a FRESH disposable install: the first test enrolls the administrator.",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 workspace.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

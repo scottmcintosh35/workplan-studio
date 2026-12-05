@@ -11,7 +11,11 @@ static class AccountRenderChecks
         var actor=new LocalActor(Guid.NewGuid(),"alex","Administrator",false,["users.manage"]);
         object[] sample=[Guid.NewGuid(),"sam","Sam Test","sam@example.test","Viewer",true,false,Guid.NewGuid(),DateTime.UtcNow];
         var grants=new[]{("projects.view","Viewer")}.ToLookup(x=>x.Item1,x=>x.Item2);
+        // Find the repository root (the folder holding web/index.html) from wherever the test runs,
+        // so both `dotnet run --project tests/WorkspacePolicy` and the built DLL work.
         string cwd=Directory.GetCurrentDirectory();
+        while(!File.Exists(Path.Combine(cwd,"web","index.html")))
+            cwd=Path.GetDirectoryName(cwd) ?? throw new Exception("Run the tests from inside the repository.");
         async Task Render(HttpContext c){
             c.Items["appearance"]=new Appearance("Facilities & Planning","Planning services");
             string page=c.Request.Path.Value!;
