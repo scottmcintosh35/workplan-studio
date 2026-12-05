@@ -7,7 +7,7 @@ applies-to: planner
 commands: 
 ---
 
-Plannerâ€™s views show the same cards as lists, calendar dates or summaries.
+Planner’s views show the same cards as lists, calendar dates or summaries.
 
 ## Steps
 
@@ -17,7 +17,7 @@ Plannerâ€™s views show the same cards as lists, calendar dates or summaries
 
 Use Manage groups to select a saved group, change its name or project checkboxes, and choose Save and apply. The open schedule uses the edited group. Delete group removes the saved name from all three menus after you confirm.
 
-In Manage groups, check the accounts under Share with users and choose Save and apply. Recipients can open Show > Shared with me in any schedule. Clear a recipient and save to stop sharing. The owner manages the group. Applying it saves a selection for the recipientâ€™s open view.
+In Manage groups, check the accounts under Share with users and choose Save and apply. Recipients can open Show > Shared with me in any schedule. Clear a recipient and save to stop sharing. The owner manages the group. Applying it saves a selection for the recipient’s open view.
 
 Choose Staff meeting and select a saved or shared group. Weekly look-ahead shows overdue work and the next 14 calendar days, including milestones and assignments. Click a task for details or Print agenda for a meeting copy. What changed compares the current schedule to your last saved review. Click Mark reviewed after your meeting to set the starting point for next time. Each person has their own review for each group.
 

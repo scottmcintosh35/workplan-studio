@@ -17,4 +17,4 @@ A named timeline lane collects the tasks you want to show together.
 
 ## Tip
 
-Saving the same lane name updates that laneâ€™s task list.
+Saving the same lane name updates that lane’s task list.

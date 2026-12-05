@@ -1,0 +1,221 @@
+// Browser tests for Workplan Studio.
+//
+// Run against a FRESH disposable install (the first test enrolls the administrator):
+//   E2E_BASE_URL=http://127.0.0.1:8080 npm test
+// The tests share one database and run in order.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const base = (process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, '');
+const admin = { username: 'e2eadmin', password: 'e2e-admin-password-1' };
+let browser;
+
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
+
+// A browser tab that records page errors, failed scripts and CSP violations so any test can
+// assert the page ran cleanly.
+async function open() {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  const page = await context.newPage();
+  page.problems = [];
+  page.on('pageerror', e => page.problems.push('page error: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') page.problems.push('console: ' + m.text()); });
+  page.on('dialog', d => d.accept());
+  return page;
+}
+
+async function signIn(page, user) {
+  await page.goto(base + '/login');
+  await page.fill('#field-username', user.username);
+  await page.fill('#field-password', user.password);
+  await page.click('form button:not(.reveal)');
+  await page.waitForLoadState('networkidle');
+}
+
+async function dismissTour(page) {
+  const skip = page.getByRole('button', { name: 'Skip' });
+  if (await skip.isVisible()) await skip.click();
+}
+
+async function selectProject(page, name) {
+  const value = await page.locator('#projects option', { hasText: name }).first().getAttribute('value');
+  await page.selectOption('#projects', value);
+}
+
+async function createUser(page, { username, password, role, deny = [] }) {
+  await page.goto(base + '/admin/users?new=1');
+  await page.fill('#field-username', username);
+  await page.fill('#field-full', username + ' tester');
+  await page.fill('#field-email', username + '@example.test');
+  await page.selectOption('#role', role);
+  await page.fill('#field-password', password);
+  await page.uncheck('input[name=force]');
+  for (const permission of deny) await page.selectOption(`select[name="perm.${permission}"]`, 'deny');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.waitForURL(/notice=saved/);
+}
+
+test('first administrator enrolls, signs in and the workspace loads cleanly', async () => {
+  const page = await open();
+  await page.goto(base + '/setup');
+  assert.match(await page.title(), /Create administrator account/, 'needs a fresh disposable database');
+  await page.fill('#field-username', admin.username);
+  await page.fill('#field-full', 'E2E Admin');
+  await page.fill('#field-email', 'e2e-admin@example.test');
+  await page.fill('#field-password', admin.password);
+  await page.fill('#field-confirm', admin.password);
+  await page.click('form button:not(.reveal)');
+  await page.waitForURL(/\/login$/);
+
+  await signIn(page, admin);
+  assert.equal(new URL(page.url()).pathname, '/');
+  await assert.doesNotReject(page.locator('#projects').waitFor());
+  await assert.doesNotReject(page.locator('.account-menu summary', { hasText: admin.username }).waitFor());
+  assert.deepEqual(page.problems, [], 'the workspace page reported errors');
+  await page.context().close();
+});
+
+test('scheduler: a new project and task are saved and survive a reload', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+
+  await page.click('[data-tab="project"]');
+  await page.click('#newProject');
+  const projectDialog = page.locator('dialog[open]');
+  await projectDialog.locator('[name=name]').fill('E2E Garden');
+  const saved = page.waitForResponse(r => r.url().endsWith('/data.aspx') && r.request().method() === 'POST');
+  await projectDialog.getByRole('button', { name: 'Save' }).click();
+  assert.equal((await saved).status(), 200);
+
+  await selectProject(page, 'E2E Garden');
+  await page.click('[data-tab="task"]');
+  await page.click('#newTask');
+  const taskDialog = page.locator('dialog[open]');
+  await taskDialog.locator('[name=name]').fill('Build raised beds');
+  await taskDialog.locator('[name=resource]').fill(admin.username);
+  await taskDialog.locator('[name=days]').fill('3');
+  const taskSaved = page.waitForResponse(r => r.url().endsWith('/data.aspx') && r.request().method() === 'POST');
+  await taskDialog.getByRole('button', { name: 'Save' }).click();
+  assert.equal((await taskSaved).status(), 200);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await dismissTour(page);
+  await selectProject(page, 'E2E Garden');
+  // The task appears in the visible sheet; hidden copies (for example print tables) also match plain 'tr'.
+  await assert.doesNotReject(page.locator('tr:visible', { hasText: 'Build raised beds' }).first().waitFor());
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
+test('planner: a new card is saved and survives a reload', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+  await page.click('#boardTab');
+  await page.locator('.board-bucket, section').getByRole('button', { name: 'Add task' }).first().click();
+  await page.locator('input[name=title]').fill('Order compost');
+  const saved = page.waitForResponse(r => r.url().includes('/planner.aspx?op=plans') && r.request().method() === 'POST');
+  await page.keyboard.press('Enter');
+  assert.equal((await saved).status(), 200);
+
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await dismissTour(page);
+  if (!(await page.getByText('Order compost').count())) await page.click('#boardTab');
+  await assert.doesNotReject(page.getByText('Order compost').first().waitFor());
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
+test('permissions: Planner is hidden without access and viewers cannot save', async () => {
+  const adminPage = await open();
+  await signIn(adminPage, admin);
+  await createUser(adminPage, { username: 'e2eviewer', password: 'e2e-viewer-password', role: 'Viewer', deny: ['planner.access'] });
+  await adminPage.context().close();
+
+  const page = await open();
+  await signIn(page, { username: 'e2eviewer', password: 'e2e-viewer-password' });
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.locator('#projects').waitFor();
+  assert.equal(await page.locator('#boardTab').isVisible(), false, 'Planner tab should be hidden');
+  assert.equal(await page.locator('script[src="planner.js"]').count(), 0, 'planner.js should not be loaded');
+  assert.equal((await page.request.get(base + '/planner.js')).status(), 403);
+  assert.equal(await page.locator('#userPermissions').isVisible(), false);
+
+  // The server is the real gate: even a hand-made save request is refused.
+  const workspace = await (await page.request.get(base + '/data.aspx')).json();
+  assert.equal(workspace.edit, false);
+  const save = await page.request.post(base + '/data.aspx', {
+    headers: { 'X-Meridian': 'save', 'X-Client-Version': 'county-boards-1', 'X-Revision': workspace.revision, 'Content-Type': 'application/json' },
+    data: JSON.stringify(workspace.projects),
+  });
+  assert.equal(save.status(), 403);
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
+test('content security policy blocks inline scripts, and pages and Excel export still work', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+  // The browser enforces script-src 'self': an injected inline script and an inline event handler
+  // must not run. These are the usual shapes of an XSS payload.
+  const ran = await page.evaluate(async () => {
+    window.__inlineRan = false;
+    const s = document.createElement('script');
+    s.textContent = 'window.__inlineRan = true';
+    document.body.append(s);
+    const img = document.createElement('img');
+    img.setAttribute('onerror', 'window.__inlineRan = true');
+    img.src = 'data:,not-an-image';
+    document.body.append(img);
+    await new Promise(r => setTimeout(r, 300));
+    return window.__inlineRan;
+  });
+  assert.equal(ran, false, 'inline script executed despite the CSP');
+  page.problems = page.problems.filter(p => !p.includes('Content Security Policy'));
+
+  // Excel export uses the bundled ExcelJS library, which must work without eval.
+  await selectProject(page, 'E2E Garden');
+  await page.click('[data-tab="report"]');
+  const download = page.waitForEvent('download');
+  await page.click('#xlsxSave');
+  assert.match((await download).suggestedFilename(), /\.xlsx$/);
+
+  // Other pages carry the same policy and must not trip it.
+  const notPorted = [];
+  page.on('response', r => { if (r.status() === 501) notPorted.push(new URL(r.url()).pathname); });
+  for (const path of ['/admin/users', '/admin/audit', '/admin/settings', '/account', '/help.html']) {
+    await page.goto(base + path);
+    await page.waitForLoadState('load');
+    await page.waitForTimeout(300);
+  }
+  // Help ratings call an endpoint the Linux host has not ported yet (HTTP 501); that request is
+  // known and logged by the browser. Anything else, including a CSP violation, fails the test.
+  assert.deepEqual([...new Set(notPorted)], ['/help-feedback.aspx']);
+  page.problems = page.problems.filter(p => !p.includes('status of 501'));
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
+test('logout asks for confirmation and ends the session', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  let prompt = '';
+  page.removeAllListeners('dialog');
+  page.on('dialog', d => { prompt = d.message(); d.accept(); });
+  await page.click('.account-menu summary');
+  await page.click('.account-menu form button');
+  await page.waitForURL(/\/login$/);
+  assert.match(prompt, /Leave this workspace\?/);
+  // The old session cookie no longer works: data requests are refused and pages redirect to sign-in.
+  assert.equal((await page.request.get(base + '/data.aspx')).status(), 401);
+  const workspace = await page.request.get(base + '/', { maxRedirects: 0 });
+  assert.equal(workspace.status(), 302);
+  assert.equal(workspace.headers()['location'], '/login');
+  await page.context().close();
+});

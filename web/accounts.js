@@ -1,3 +1,5 @@
+// Own scope: this file also loads on the workspace page, whose scripts declare globals such as `edit`.
+(()=>{
 document.addEventListener('click', e => {
   const toggle=e.target.closest('.reveal');
   if(toggle){
@@ -48,3 +50,4 @@ if(logout)logout.addEventListener('submit',e=>{
   if(typeof busy!=='undefined' && busy){e.preventDefault();alert('A save is in progress. Wait for it to finish, then log out.');}
   else if(!confirm('Leave this workspace? Unsaved edits in this tab will be lost.'))e.preventDefault();
 });
+})();

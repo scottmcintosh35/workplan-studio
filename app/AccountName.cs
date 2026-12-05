@@ -5,10 +5,12 @@ static class AccountName
     {
         var name = input.Trim();
         int separator = name.IndexOf('\\');
-        if (separator < 0) return name;
+        if (separator < 0)
+            return name;
         if (separator == 0 || string.IsNullOrWhiteSpace(domain) ||
             !name[..separator].Equals(domain.Trim(), StringComparison.OrdinalIgnoreCase) ||
-            name.LastIndexOf('\\') != separator) return "";
+            name.LastIndexOf('\\') != separator)
+            return "";
         return name[(separator + 1)..];
     }
 }
