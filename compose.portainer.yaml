@@ -4,7 +4,7 @@ x-runtime: &runtime
   image: mcr.microsoft.com/dotnet/aspnet:10.0-noble
   platform: linux/amd64
   user: app
-  working_dir: /release/v0.1.0
+  working_dir: /release/v0.2.0
   volumes:
     - release-files:/release:ro
 
@@ -23,13 +23,13 @@ services:
     entrypoint: ["/bin/bash", "-euc"]
     command:
       - |
-        if test -f /release/v0.1.0/Foundation.dll; then exit 0; fi
+        if test -f /release/v0.2.0/Foundation.dll; then exit 0; fi
         apt-get update -qq
         apt-get install -y --no-install-recommends git python3 libargon2-1
         cd "$$(mktemp -d)"
-        git clone --depth 1 --branch v0.1.0 https://github.com/scottmcintosh35/workplan-studio.git src
+        git clone --depth 1 --branch v0.2.0 https://github.com/scottmcintosh35/workplan-studio.git src
         cd src
-        test "$$(git rev-parse HEAD)" = 33ebc50ced6ec94cd998398c799a7f76c36d7bb4
+        test "$$(git rev-parse HEAD)" = 9301cab4a3fc682ee532bf845e296b77df4c2402
         python3 tools/excel.py
         dotnet restore app --locked-mode
         stage=$$(mktemp -d /release/build.XXXXXX)
@@ -38,7 +38,7 @@ services:
         cp -r LICENSE THIRD-PARTY-NOTICES.md notices "$$stage/"
         cp /usr/share/doc/libargon2-1/copyright "$$stage/notices/argon2-copyright"
         chmod 755 "$$stage"
-        mv -T "$$stage" /release/v0.1.0
+        mv -T "$$stage" /release/v0.2.0
 
   sql:
     image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
@@ -81,9 +81,17 @@ services:
       APP_BASE_URL: http://${LAN_IP:?Set the Docker host LAN IPv4 address}:${WEB_PORT:-18082}
       COOKIE_SECURE: "false"
       ASPNETCORE_HTTP_PORTS: "8080"
+      SIGNIN_ATTEMPTS_PER_MINUTE: ${SIGNIN_ATTEMPTS_PER_MINUTE:-30}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-0}
     ports:
       - "${LAN_IP:?Set the Docker host LAN IPv4 address}:${WEB_PORT:-18082}:8080"
     command: ["dotnet", "Foundation.dll"]
+    healthcheck:
+      test: ["CMD", "dotnet", "Foundation.dll", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
 volumes:
   release-files:
