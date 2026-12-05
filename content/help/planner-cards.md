@@ -7,7 +7,7 @@ applies-to: planner
 commands: 
 ---
 
-A card holds a taskâ€™s details and checklist.
+A card holds a task’s details and checklist.
 
 ## Steps
 

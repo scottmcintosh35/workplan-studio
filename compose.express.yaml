@@ -1,6 +1,6 @@
 services:
   sql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
     platform: linux/amd64
     environment:
       ACCEPT_EULA: ${ACCEPT_SQL_EULA:?Review the SQL Server terms and set ACCEPT_SQL_EULA=Y}

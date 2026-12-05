@@ -1,5 +1,18 @@
 using Microsoft.Data.SqlClient;
 
+// Container healthcheck: the runtime image has no curl, so probe /ready from the app itself.
+if (args is ["healthcheck"])
+{
+    var port = (Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS") ?? "8080").Split(';', ',')[0].Trim();
+    using var probe = new HttpClient(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(5) };
+    try
+    {
+        using var reply = await probe.GetAsync($"http://127.0.0.1:{port}/ready");
+        Environment.ExitCode = reply.IsSuccessStatusCode ? 0 : 1;
+    }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { Environment.ExitCode = 1; }
+    return;
+}
 if (args is ["db-init"])
 {
     await Provision.Run();

@@ -7,7 +7,7 @@ applies-to: both
 commands: boardTab
 ---
 
-Use Scheduler to schedule work and Planner to organize the teamâ€™s day. Both use the same sign-in.
+Use Scheduler to schedule work and Planner to organize the team’s day. Both use the same sign-in.
 
 ## Steps
 

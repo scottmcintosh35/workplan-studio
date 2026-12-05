@@ -17,4 +17,4 @@ Master schedules and portfolio views bring related projects together.
 
 ## Tip
 
-A cross-project dependency can move another projectâ€™s finish. Check both schedules before promising dates.
+A cross-project dependency can move another project’s finish. Check both schedules before promising dates.

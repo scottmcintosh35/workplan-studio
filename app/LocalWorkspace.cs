@@ -169,6 +169,7 @@ static partial class LocalAccounts
         }
         if(!edit||c.Request.Headers["X-Meridian"]!="save")return Results.StatusCode(403);
         if(c.Request.Headers["X-Client-Version"]!="county-boards-1")return Results.StatusCode(428);
+        if(c.Request.ContentLength>MaxBody)return Results.StatusCode(413);
         try{
             string body=await new StreamReader(c.Request.Body).ReadToEndAsync();
             if(body.Length>4000000)return Results.BadRequest();

@@ -11,7 +11,7 @@ Working shifts use clock times within a day and can cross midnight.
 
 ## Steps
 
-1. Choose Project > Working shifts. Select Night shift for a 22:00â€“06:00 shift, or enter daily periods such as 08:00-12:00,13:00-17:00.
+1. Choose Project > Working shifts. Select Night shift for a 22:00–06:00 shift, or enter daily periods such as 08:00-12:00,13:00-17:00.
 2. Choose Use clock times. Check the base working week and Hours per planning day.
 3. If changing one task, select it before opening Working shifts. Enter its duration in hours, earliest time or interrupted periods, then save.
 

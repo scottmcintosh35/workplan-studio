@@ -14,26 +14,45 @@ static partial class LocalAccounts
     static string Token(HttpContext c){var t=c.RequestServices.GetRequiredService<IAntiforgery>().GetAndStoreTokens(c);return "<input type=hidden name='"+E(t.FormFieldName)+"' value='"+E(t.RequestToken)+"'>";}
     static string Form(HttpContext c,string fields,string submit,string action="")=>"<form method=post action='"+E(action)+"'>"+Token(c)+fields+"<button>"+E(submit)+"</button></form>";
     static bool Profile(string username,string full,string email)=>Regex.IsMatch(username,@"\A[a-zA-Z0-9._-]{1,64}\z") && full.Length is >0 and <=160 && email.Length<=254 && System.Net.Mail.MailAddress.TryCreate(email,out var mail) && mail.Address==email;
+    internal const long MaxBody=16*1024*1024;
     static bool Secure=>bool.Parse(Environment.GetEnvironmentVariable("COOKIE_SECURE")??"false");
     static CookieOptions Options()=>new(){HttpOnly=true,SameSite=SameSiteMode.Strict,Secure=Secure,Path="/"};
     public static void Configure(WebApplicationBuilder b)
     {
         if(!Uri.TryCreate(Environment.GetEnvironmentVariable("APP_BASE_URL")??"http://localhost:8080",UriKind.Absolute,out var uri) || (uri.Scheme!="http"&&uri.Scheme!="https") || uri.AbsolutePath!="/" || uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="")throw new InvalidOperationException("Set APP_BASE_URL to the site's HTTP(S) origin.");
         if((uri.Scheme=="https")!=Secure)throw new InvalidOperationException("Match COOKIE_SECURE to APP_BASE_URL scheme.");
+        // The largest legitimate bodies are workspace saves and archives of about 4 million
+        // characters (up to ~12 MB as UTF-8). Kestrel enforces this while streaming, so
+        // oversized uploads are cut off before they are buffered.
+        b.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=MaxBody);
         b.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
         b.Services.AddAntiforgery(o=>{o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;});
     }
     public static void Install(WebApplication app)
     {
         // TLS terminates at nginx. Stamp all outbound cookies without trusting client proxy headers.
+        // Compute the decoy hash off the request path so the first failed sign-in is not slower.
+        _=Task.Run(()=>LocalPassword.Decoy);
         if(Secure)app.UseCookiePolicy(new CookiePolicyOptions{Secure=CookieSecurePolicy.Always});
+        // Security headers for every response, including static files and /ready.
+        // The CSP leaves script and style sources open because index.html still uses inline code;
+        // it restricts framing, plugins, <base> and form targets, which the pages never need.
+        app.Use((c,next)=>{
+            var h=c.Response.Headers;
+            h["X-Content-Type-Options"]="nosniff";
+            h["X-Frame-Options"]="SAMEORIGIN";
+            h["Referrer-Policy"]="same-origin";
+            h["Cross-Origin-Opener-Policy"]="same-origin";
+            h["Permissions-Policy"]="camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+            h.ContentSecurityPolicy="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self'";
+            if(Secure)h.StrictTransportSecurity="max-age=15552000";
+            return next(c);
+        });
         app.Use(async(c,next)=>{
             var path=c.Request.Path.Value??"/"; bool post=HttpMethods.IsPost(c.Request.Method),get=HttpMethods.IsGet(c.Request.Method);
             if(path=="/_local-mode"){c.Response.StatusCode=204;return;}
             if(path is "/ready" or "/theme.css" or "/accounts.css" or "/accounts.js"){await next();return;}
             c.Response.Headers.CacheControl="no-store";
-            c.Response.Headers["X-Content-Type-Options"]="nosniff";
-            c.Response.Headers["X-Frame-Options"]="SAMEORIGIN";
             if(!get&&!post){c.Response.StatusCode=405;return;}
             try{
                 await using var db=new AccountStore();await db.Open(post);
@@ -69,6 +88,7 @@ static partial class LocalAccounts
                 await db.Tx.CommitAsync();
                 if(response==null)await next();else await response.ExecuteAsync(c);
             }catch(AntiforgeryValidationException){await Error(400,"Reload the form and try again.").ExecuteAsync(c);}
+            catch(BadHttpRequestException ex) when(!c.Response.HasStarted){c.Response.StatusCode=ex.StatusCode;}
             catch(SqlException ex) when(path=="/schedule-view.aspx"){
                 c.Response.StatusCode=ex.Number switch{50427=>422,50424=>412,50420 or 2601 or 2627=>409,_=>503};
             }
@@ -94,7 +114,11 @@ static partial class LocalAccounts
             return Results.Redirect("/login");
         }
         var found=await db.Rows("SELECT Id,Hash,Enabled,MustChange,CASE WHEN LockedUntil>SYSUTCDATETIME() THEN 1 ELSE 0 END FROM localid.Person WHERE Username=@p0",name.Length<=64?name:"");
-        if(found.Count==0 || !(bool)found[0][2] || (int)found[0][4]==1 || !LocalPassword.Verify((string)found[0][1],pw)){
+        // Always run one Argon2 verification so unknown, disabled and locked accounts
+        // take as long to reject as a wrong password and cannot be told apart by timing.
+        bool eligible=found.Count>0 && (bool)found[0][2] && (int)found[0][4]==0;
+        bool verified=LocalPassword.Verify(eligible?(string)found[0][1]:LocalPassword.Decoy,pw);
+        if(!eligible || !verified){
             if(found.Count>0&&(int)found[0][4]==0)await db.Run("UPDATE localid.Person SET Failures=CASE WHEN Failures>=4 THEN 0 ELSE Failures+1 END,LockedUntil=CASE WHEN Failures>=4 THEN DATEADD(minute,15,SYSUTCDATETIME()) END WHERE Id=@p0",found[0][0]);
             await db.Audit(name[..Math.Min(name.Length,64)],"login-failed","");
             return SigninView(c,false,"Sign-in failed. Check your credentials or try again later.",401);

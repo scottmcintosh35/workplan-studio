@@ -8,6 +8,10 @@ static class LocalPassword
     static extern int argon2id_hash_encoded(uint time,uint memory,uint lanes,byte[] password,nuint length,byte[] salt,nuint saltSize,nuint hashSize,byte[] encoded,nuint capacity);
     [DllImport("libargon2.so.1",CallingConvention=CallingConvention.Cdecl)]
     static extern int argon2id_verify([MarshalAs(UnmanagedType.LPUTF8Str)] string hash,byte[] password,nuint length);
+    // A hash of a random secret with the same cost parameters as real hashes. Verifying
+    // against it costs the same time as a real check and never succeeds.
+    static readonly Lazy<string> decoy=new(()=>Hash(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+    internal static string Decoy=>decoy.Value;
     internal static bool Valid(string password)=>password.Length>=12 && password.Length<=128;
     internal static string Hash(string password)
     {

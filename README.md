@@ -1,5 +1,13 @@
 # Workplan Studio
 
+Workplan Studio is a self-hosted scheduling and team task-board workspace. The scheduler includes linked tasks, working calendars, a Gantt chart, baselines and resource views. The team board has buckets, assignments, a grid and a calendar. Administrators can change the workspace title, manage local users and review account events.
+
+![Fictional community garden schedule](docs/sample-schedule.png)
+
+Copyright (c) 2026 Scott McIntosh. Workplan Studio’s original code and documentation are available under the [MIT License](LICENSE). For dependencies and their separate terms, see the [third-party notices](THIRD-PARTY-NOTICES.md).
+
+**Linux feature scope:** the host implements workspace read/write, local accounts, account-specific schedule preferences, Planner plans and settings, and native project archives. Some commands inherited from the scheduler still depend on services exclusive to its previous host and can return HTTP 501, including certain collaboration, conversion and feedback operations. This package does not include an MPP converter or a directory-authentication service.
+
 ## Install with Portainer on a LAN
 
 Use this option for a **new** installation on an x86-64 Linux Docker Standalone host, including a host managed through Portainer Agent. The stack builds Workplan Studio v0.1.0 from pinned public source on that host. Allow outbound access for the vendor images, source and build dependencies. Choose a unique stack name and an unused LAN port. Restrict that port to your administrator’s workstation until first-admin enrollment is complete.
@@ -51,15 +59,6 @@ sudo docker compose -f compose.yaml -f compose.express.yaml port app 8080
 On a LAN workstation, open `http://SERVER_LAN_IP:18082/ready` and check for `"ready":true`, then sign in at `http://SERVER_LAN_IP:18082`. Users can close the terminal and use this address without an SSH tunnel. Restrict access to intended clients. Plain HTTP exposes credentials and session cookies to network observers. Use HTTPS for regular team use.
 
 For later updates, run `git pull --ff-only` in the cloned directory on `main`. This downloads new source. To deploy it, follow [Configuration and recovery](#configuration-and-recovery) for backup and database updates, then rebuild with `sudo docker compose -f compose.yaml -f compose.express.yaml up -d --build app`. A directory unpacked from a ZIP or tarball needs a separate Git checkout for future pulls.
-
-
-Workplan Studio is a self-hosted scheduling and team task-board workspace. The scheduler includes linked tasks, working calendars, a Gantt chart, baselines and resource views. The team board has buckets, assignments, a grid and a calendar. Administrators can change the workspace title, manage local users and review account events.
-
-![Fictional community garden schedule](docs/sample-schedule.png)
-
-Copyright (c) 2026 Scott McIntosh. Workplan Studio’s original code and documentation are available under the [MIT License](LICENSE). For dependencies and their separate terms, see the [third-party notices](THIRD-PARTY-NOTICES.md).
-
-**Linux feature scope:** the host implements workspace read/write, local accounts, account-specific schedule preferences, Planner plans and settings, and native project archives. Some commands inherited from the scheduler still depend on services exclusive to its previous host and can return HTTP 501, including certain collaboration, conversion and feedback operations. This package does not include an MPP converter or a directory-authentication service.
 
 ## Requirements and database choice
 

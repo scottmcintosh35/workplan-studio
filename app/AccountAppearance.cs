@@ -31,10 +31,10 @@ static partial class LocalAccounts
             var f=await c.Request.ReadFormAsync();string label=f["label"].ToString().Trim(),sub=f["subtitle"].ToString().Trim();
             if(label.Length is >0 and <=60 && sub.Length<=80){
                 await db.Run("UPDATE localid.Appearance SET Label=@p0,Subtitle=@p1 WHERE Id=1",label,sub);
-                await db.Audit(actor.Name,"appearance-updated",brand.Label+" â†’ "+label+" / "+sub);
+                await db.Audit(actor.Name,"appearance-updated",brand.Label+" → "+label+" / "+sub);
                 return Results.Redirect("/admin/settings?saved=1");
             }
-            feedback="<p class=error role=alert>Enter a header label of 1â€“60 characters and a subtitle of up to 80 characters.</p>";
+            feedback="<p class=error role=alert>Enter a header label of 1–60 characters and a subtitle of up to 80 characters.</p>";
         }
         return SettingsView(c,brand,feedback,post?400:200);
     }

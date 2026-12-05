@@ -1,0 +1,39 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Argon2 runtime library
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libargon2-1
+      - name: Restore (locked)
+        run: dotnet restore app --locked-mode
+      - name: Build
+        run: dotnet build app -c Release --no-restore
+      - name: Workspace policy and page rendering checks
+        # The render checks read web/index.html relative to the working directory, so run from the repo root.
+        run: |
+          dotnet build tests/WorkspacePolicy -c Release -o "$RUNNER_TEMP/policy"
+          dotnet "$RUNNER_TEMP/policy/WorkspacePolicy.dll"
+      - name: Compose configuration checks
+        run: python3 tests/deployment.py
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container image
+        run: docker build -t workplan-studio:ci .
