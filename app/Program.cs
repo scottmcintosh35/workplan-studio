@@ -37,7 +37,8 @@ app.MapGet("/ready", async (CancellationToken stop) =>
         await connection.OpenAsync(stop);
         await using var command = new SqlCommand("EXEC dbo.LinuxTestReady", connection);
         {
-            await using var accountCheck=new SqlCommand("SELECT COUNT(*) FROM localid.Role WHERE Name IN ('Administrator','Project Manager','Contributor','Viewer')",connection);
+            // Also require the latest account migration, so an app upgraded without re-running db-init reports not ready.
+            await using var accountCheck=new SqlCommand("SELECT CASE WHEN COL_LENGTH('localid.Person','LastLoginUtc') IS NOT NULL AND OBJECT_ID('localid.PruneAudit','P') IS NOT NULL AND OBJECT_ID('localid.DataProtectionKey','U') IS NOT NULL THEN (SELECT COUNT(*) FROM localid.Role WHERE Name IN ('Administrator','Project Manager','Contributor','Viewer')) ELSE 0 END",connection);
             if(!Equals(await accountCheck.ExecuteScalarAsync(stop),4))return Results.StatusCode(503);
         }
         return Equals(await command.ExecuteScalarAsync(stop), 1)

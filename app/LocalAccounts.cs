@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.SqlClient;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 
 static partial class LocalAccounts
 {
@@ -15,8 +16,16 @@ static partial class LocalAccounts
     static string Form(HttpContext c,string fields,string submit,string action="")=>"<form method=post action='"+E(action)+"'>"+Token(c)+fields+"<button>"+E(submit)+"</button></form>";
     static bool Profile(string username,string full,string email)=>Regex.IsMatch(username,@"\A[a-zA-Z0-9._-]{1,64}\z") && full.Length is >0 and <=160 && email.Length<=254 && System.Net.Mail.MailAddress.TryCreate(email,out var mail) && mail.Address==email;
     internal const long MaxBody=16*1024*1024;
+    // Days of account audit history to keep; 0 (the default) keeps everything.
+    internal static int AuditRetentionDays=>int.TryParse(Environment.GetEnvironmentVariable("AUDIT_RETENTION_DAYS"),out var d)?d:0;
+    internal static int SignInAttempts=>int.TryParse(Environment.GetEnvironmentVariable("SIGNIN_ATTEMPTS_PER_MINUTE"),out var n)&&n>0?n:30;
     static bool Secure=>bool.Parse(Environment.GetEnvironmentVariable("COOKIE_SECURE")??"false");
     static CookieOptions Options()=>new(){HttpOnly=true,SameSite=SameSiteMode.Strict,Secure=Secure,Path="/"};
+    // Generic code whose source is public. planner.js (permission-gated), help.js and help-content.js
+    // (branded per site) and the site configuration scripts still go through the session check.
+    static readonly HashSet<string> PublicScripts=["/accounts.js","/meeting.js","/planner-model.js","/directory.js","/exceljs.min.js"];
+    internal static bool PublicAsset(string path)=>PublicScripts.Contains(path)||
+        Path.GetExtension(path).ToLowerInvariant() is ".css" or ".png" or ".svg" or ".ico" or ".woff" or ".woff2";
     public static void Configure(WebApplicationBuilder b)
     {
         if(!Uri.TryCreate(Environment.GetEnvironmentVariable("APP_BASE_URL")??"http://localhost:8080",UriKind.Absolute,out var uri) || (uri.Scheme!="http"&&uri.Scheme!="https") || uri.AbsolutePath!="/" || uri.UserInfo!="" || uri.Query!="" || uri.Fragment!="")throw new InvalidOperationException("Set APP_BASE_URL to the site's HTTP(S) origin.");
@@ -24,15 +33,36 @@ static partial class LocalAccounts
         // The largest legitimate bodies are workspace saves and archives of about 4 million
         // characters (up to ~12 MB as UTF-8). Kestrel enforces this while streaming, so
         // oversized uploads are cut off before they are buffered.
+        if(AuditRetentionDays is <0 or (>0 and <90))throw new InvalidOperationException("Set AUDIT_RETENTION_DAYS to 0 (keep all) or at least 90.");
+        if(AuditRetentionDays>0)b.Services.AddHostedService<AuditPruner>();
         b.WebHost.ConfigureKestrel(o=>o.Limits.MaxRequestBodySize=MaxBody);
-        b.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
+        // Throttle password guessing per client address, in addition to the per-account lockout.
+        // Behind a reverse proxy every user shares the proxy's address (forwarded headers are not
+        // trusted), so the default is generous enough for a team signing in at the same time.
+        b.Services.AddRateLimiter(o=>{
+            o.GlobalLimiter=PartitionedRateLimiter.Create<HttpContext,string>(c=>
+                HttpMethods.IsPost(c.Request.Method) && c.Request.Path.Value is "/login" or "/setup"
+                    ? RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",
+                        _=>new FixedWindowRateLimiterOptions{PermitLimit=SignInAttempts,Window=TimeSpan.FromMinutes(1),QueueLimit=0})
+                    : RateLimitPartition.GetNoLimiter(""));
+            o.OnRejected=async(ctx,_)=>{
+                ctx.HttpContext.Response.Headers.RetryAfter="60";
+                await Page(ctx.HttpContext,"Sign in","<p class=error role=alert>Too many sign-in attempts from this network. Wait a minute and try again.</p>",429).ExecuteAsync(ctx.HttpContext);
+            };
+        });
+        b.Services.AddDataProtection().SetApplicationName("Workplan Studio");
+        b.Services.Configure<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>(o=>o.XmlRepository=new DataProtectionStore());
         b.Services.AddAntiforgery(o=>{o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;});
     }
     public static void Install(WebApplication app)
     {
-        // TLS terminates at nginx. Stamp all outbound cookies without trusting client proxy headers.
+        // Warn at startup if index.html has drifted from the fragments the server rewrites per user.
+        var shell=Path.Combine(app.Environment.WebRootPath,"index.html");
+        if(File.Exists(shell) && MissingShellAnchors(File.ReadAllText(shell)) is {Length:>0} missing)
+            app.Logger.LogWarning("index.html no longer contains {Count} fragment(s) the server rewrites per user; those UI adjustments are not applied: {Missing}",missing.Length,string.Join(" | ",missing));
         // Compute the decoy hash off the request path so the first failed sign-in is not slower.
         _=Task.Run(()=>LocalPassword.Decoy);
+        // TLS terminates at nginx. Stamp all outbound cookies without trusting client proxy headers.
         if(Secure)app.UseCookiePolicy(new CookiePolicyOptions{Secure=CookieSecurePolicy.Always});
         // Security headers for every response, including static files and /ready.
         // The CSP leaves script and style sources open because index.html still uses inline code;
@@ -48,10 +78,14 @@ static partial class LocalAccounts
             if(Secure)h.StrictTransportSecurity="max-age=15552000";
             return next(c);
         });
+        app.UseRateLimiter();
         app.Use(async(c,next)=>{
             var path=c.Request.Path.Value??"/"; bool post=HttpMethods.IsPost(c.Request.Method),get=HttpMethods.IsGet(c.Request.Method);
             if(path=="/_local-mode"){c.Response.StatusCode=204;return;}
-            if(path is "/ready" or "/theme.css" or "/accounts.css" or "/accounts.js"){await next();return;}
+            if(path=="/ready"){await next();return;}
+            // Assets with no per-user content skip the session lookup and its SQL round trip.
+            // no-cache keeps browsers revalidating (cheap 304s via ETag) so upgrades are picked up.
+            if(PublicAsset(path)){if(get)c.Response.Headers.CacheControl="no-cache";await next();return;}
             c.Response.Headers.CacheControl="no-store";
             if(!get&&!post){c.Response.StatusCode=405;return;}
             try{
@@ -124,7 +158,7 @@ static partial class LocalAccounts
             return SigninView(c,false,"Sign-in failed. Check your credentials or try again later.",401);
         }
         var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));var id=found[0][0];
-        await db.Run("DELETE FROM localid.Session WHERE Expires<=SYSUTCDATETIME() OR Token=@p2; UPDATE localid.Person SET Failures=0,LockedUntil=NULL WHERE Id=@p0; INSERT localid.Session VALUES(@p1,@p0,DATEADD(hour,4,SYSUTCDATETIME()))",id,AccountStore.TokenHash(token),AccountStore.TokenHash(c.Request.Cookies[Cookie]??""));
+        await db.Run("DELETE FROM localid.Session WHERE Expires<=SYSUTCDATETIME() OR Token=@p2; UPDATE localid.Person SET Failures=0,LockedUntil=NULL,LastLoginUtc=SYSUTCDATETIME() WHERE Id=@p0; INSERT localid.Session VALUES(@p1,@p0,DATEADD(hour,4,SYSUTCDATETIME()))",id,AccountStore.TokenHash(token),AccountStore.TokenHash(c.Request.Cookies[Cookie]??""));
         await db.Audit(name,"login-success","");c.Response.Cookies.Append(Cookie,token,Options());
         return Results.Redirect((bool)found[0][3]?"/password":"/");
     }

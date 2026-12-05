@@ -21,6 +21,28 @@ Check("Viewer denied",viewer,p=>p[0]["tasks"][0]["progress"]=70,false);
 Check("assigned Planner card",contributor,p=>p[0]["boards"][0]["cards"][0]["progress"]="Completed",true);
 Check("other Planner card",contributor,p=>p[0]["boards"][0]["cards"][1]["progress"]="Completed",false);
 Check("resource permission",contributor,p=>p[0]["roster"]=new JsonArray(),false);
+// Tasks and cards are compared by position. These cases pin down that a reorder or an identity
+// change is refused, so an edit can never be checked against a different task than it touches.
+void Swap(JsonArray a){var first=a[0]!.DeepClone();a[0]=a[1]!.DeepClone();a[1]=first;}
+Check("contributor cannot reorder tasks",contributor,p=>Swap(p[0]["tasks"].AsArray()),false);
+Check("contributor cannot reorder then edit own task",contributor,p=>{Swap(p[0]["tasks"].AsArray());p[0]["tasks"][1]["progress"]=70;},false);
+Check("contributor cannot change a task id",contributor,p=>p[0]["tasks"][0]["id"]=2,false);
+Check("contributor cannot change a task key",contributor,p=>p[0]["tasks"][0]["key"]="other",false);
+Check("contributor cannot add a task",contributor,p=>p[0]["tasks"].AsArray().Add(JsonNode.Parse("""{"id":3,"resource":"alex"}""")),false);
+Check("contributor cannot remove a task",contributor,p=>p[0]["tasks"].AsArray().RemoveAt(1),false);
+Check("contributor cannot reorder cards",contributor,p=>Swap(p[0]["boards"][0]["cards"].AsArray()),false);
+Check("contributor cannot change a card id",contributor,p=>p[0]["boards"][0]["cards"][0]["id"]="b",false);
+Check("contributor cannot reassign own card",contributor,p=>p[0]["boards"][0]["cards"][0]["assignees"]=new JsonArray("sam"),false);
+Check("contributor cannot remove a project",contributor,p=>p.RemoveAt(0),false);
+var editor=contributor with{Role="Project Manager",Grants=["projects.view","projects.edit","tasks.edit","planner.access"]};
+Check("task editor may reorder tasks",editor,p=>Swap(p[0]["tasks"].AsArray()),true);
+Check("task editor may reorder cards",editor,p=>Swap(p[0]["boards"][0]["cards"].AsArray()),true);
+// Malformed entries must never be accepted; the endpoint maps the exception to 400.
+try{
+    var bad=original.DeepClone().AsArray();bad[0]["tasks"][0]=42;
+    if(WorkspaceAccess.MayWrite(contributor,original,bad))throw new Exception("Malformed task accepted");
+}catch(InvalidCastException){}
+Console.WriteLine("Passed malformed task rejection");
 var restricted=viewer with{Grants=["projects.view"]};
 var projected=original.DeepClone().AsArray();
 WorkspaceAccess.Project(projected,restricted);

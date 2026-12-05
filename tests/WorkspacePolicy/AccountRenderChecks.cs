@@ -44,6 +44,26 @@ static class AccountRenderChecks
             }
             Console.WriteLine("Passed rendered page "+path.Split('?')[0]);
         }
-
+        // Every fragment the server rewrites must still exist in index.html, or the rewrite silently stops.
+        var shell=File.ReadAllText(Path.Combine(cwd,"web","index.html"));
+        if(LocalAccounts.MissingShellAnchors(shell) is {Length:>0} missing)
+            throw new Exception("index.html no longer contains rewritten fragment(s): "+string.Join(" | ",missing));
+        // A user without Planner or report access gets those parts removed or disabled.
+        {
+            await using var scope=app.Services.CreateAsyncScope();
+            var ctx=new DefaultHttpContext{RequestServices=scope.ServiceProvider};
+            ctx.Request.Method="GET";ctx.Request.Scheme="http";ctx.Request.Host=new HostString("localhost");ctx.Request.Path="/";
+            ctx.Items["appearance"]=new Appearance("Facilities & Planning","Planning services");
+            var limited=new LocalActor(Guid.NewGuid(),"val","Viewer",false,["projects.view"]);
+            var html=LocalAccounts.RenderWorkspace(ctx,shell,limited);
+            if(html.Contains("<script src=\"planner.js\"></script>")||
+               !html.Contains("function view(mode){if(['report','bench'].includes(mode))return;")||
+               !html.Contains("function reportDesigner(){return;")||
+               !html.Contains("$('userPermissions').onclick=()=>location.assign('/admin/users');")||
+               !html.Contains("document.getElementById('userPermissions').hidden=true;")||
+               html.Contains("countyState.role!=='Administrator'"))
+                throw new Exception("Per-user workspace adjustments were not applied.");
+        }
+        Console.WriteLine("Passed per-user workspace adjustments and index.html fragment check");
     }
 }

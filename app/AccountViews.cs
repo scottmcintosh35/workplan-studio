@@ -15,9 +15,8 @@ static partial class LocalAccounts
     static string Switch(string name,string label,string hint,bool on)=>"<label class=switch><input type=checkbox name='"+name+"' "+(on?"checked":"")+"><span><b>"+label+"</b><small>"+hint+"</small></span></label>";
     static async Task<IResult> UserView(HttpContext c,AccountStore db,LocalActor actor,string[] roles,string[] keys){
         var accounts=await db.Rows("""
-            SELECT Id,Username,FullName,Email,Role,Enabled,MustChange,Revision,
-              (SELECT MAX(AtUtc) FROM localid.Audit WHERE Actor COLLATE Latin1_General_100_CI_AS=p.Username AND Event='login-success')
-            FROM localid.Person p ORDER BY Username
+            SELECT Id,Username,FullName,Email,Role,Enabled,MustChange,Revision,LastLoginUtc
+            FROM localid.Person ORDER BY Username
             """);
         var selected=accounts.FirstOrDefault(r=>r[0].ToString()==c.Request.Query["id"]);
         var defaults=(await db.Rows("SELECT Role,Permission FROM localid.RolePermission")).ToLookup(r=>(string)r[1],r=>(string)r[0]);

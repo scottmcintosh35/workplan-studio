@@ -182,6 +182,12 @@ static partial class LocalAccounts
                 SyncSchedulerAssignments(old,next);
             }
             return Equals(await db.One("EXEC dbo.CountySave @p0,@p1,@p2",revision,next.ToJsonString(),actor.Name),1)?Results.Json(true):Results.Conflict();
-        }catch(Exception ex) when(ex is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidCastException or NullReferenceException){return Error(400,"Invalid project or task data.");}
+        }catch(Exception ex) when(ex is JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidCastException or NullReferenceException){
+            // Malformed client data surfaces as these exceptions and is answered with 400. Null and
+            // cast failures can also mean a server bug, so log them to keep such bugs visible.
+            if(ex is not (JsonException or ArgumentException))
+                c.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Workspace").LogWarning(ex,"Workspace save from {User} rejected as invalid data.",actor.Name);
+            return Error(400,"Invalid project or task data.");
+        }
     }
 }

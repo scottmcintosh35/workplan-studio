@@ -46,3 +46,34 @@ BEGIN
  GRANT SELECT,UPDATE ON localid.Appearance TO planner_app;
 END;
 COMMIT;
+GO
+-- Last sign-in time, kept on the account so the Users page need not scan the audit log.
+IF COL_LENGTH('localid.Person','LastLoginUtc') IS NULL
+ ALTER TABLE localid.Person ADD LastLoginUtc datetime2 NULL;
+GO
+-- Backfill from the audit log for accounts that have signed in before this column existed.
+UPDATE p SET LastLoginUtc=a.Last
+FROM localid.Person p
+CROSS APPLY (SELECT MAX(AtUtc) AS Last FROM localid.Audit
+  WHERE Actor COLLATE Latin1_General_100_CI_AS=p.Username AND Event='login-success') a
+WHERE p.LastLoginUtc IS NULL AND a.Last IS NOT NULL;
+GO
+-- Optional audit retention. The app may only remove rows older than the retention period, and
+-- never newer than 90 days, so it cannot erase recent history even if it is compromised.
+CREATE OR ALTER PROCEDURE localid.PruneAudit @days int AS
+BEGIN
+ SET NOCOUNT ON;
+ IF @days IS NULL OR @days<90 THROW 51010,'Audit retention must be at least 90 days.',1;
+ DELETE TOP(5000) FROM localid.Audit WHERE AtUtc<DATEADD(day,-@days,SYSUTCDATETIME());
+ SELECT @@ROWCOUNT;
+END;
+GO
+GRANT EXECUTE ON localid.PruneAudit TO planner_app;
+GO
+-- ASP.NET Core data-protection keys (used for form anti-forgery tokens), kept in the database so
+-- open forms survive app restarts and container rebuilds. Rows are added roughly every 90 days.
+IF OBJECT_ID('localid.DataProtectionKey','U') IS NULL
+BEGIN
+ CREATE TABLE localid.DataProtectionKey(Id int IDENTITY PRIMARY KEY, FriendlyName nvarchar(200) NULL, Xml nvarchar(max) NOT NULL);
+ GRANT INSERT ON localid.DataProtectionKey TO planner_app;
+END;
