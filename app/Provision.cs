@@ -6,7 +6,10 @@ static class Provision
 {
     const string Database = "MeridianPlanner";
     static SqlCommand Command(SqlConnection db, string query, SqlTransaction? tx = null)
-        => new(query, db, tx) { CommandTimeout = 600 };
+        => new(query, db, tx)
+        {
+            CommandTimeout = 600
+        };
 
     static async Task Execute(SqlConnection db, string query, SqlTransaction? tx = null)
     {
@@ -30,7 +33,8 @@ static class Provision
             await Execute(db, "CREATE DATABASE [MeridianPlanner]");
 
         string password = PlannerDatabase.Secret("PLANNER_APP_PASSWORD");
-        if (password.Length > 128) throw new InvalidOperationException("Application password exceeds SQL login limit.");
+        if (password.Length > 128)
+            throw new InvalidOperationException("Application password exceeds SQL login limit.");
         using (var login = Command(db, """
             IF SUSER_ID('planner_app') IS NULL BEGIN
                 DECLARE @ddl nvarchar(max)=N'CREATE LOGIN planner_app WITH PASSWORD='+QUOTENAME(@pwd,'''')+N', CHECK_POLICY=ON';
@@ -64,7 +68,7 @@ static class Provision
             GRANT EXECUTE ON dbo.SaveWorkspace TO planner_app;
             """, tx);
         // Keep Windows T-SQL source authoritative. Substitute only the grant recipient.
-        foreach (string script in new[] {"Collaboration.sql","Planner.sql","Help.sql","Legend.sql"})
+        foreach (string script in new[] { "Collaboration.sql", "Planner.sql", "Help.sql", "Legend.sql" })
             await Script(db, tx, script);
         await Execute(db, """
             IF OBJECT_ID('dbo.LinuxTestSchema','U') IS NULL
@@ -86,7 +90,8 @@ static class Provision
         await using var app = new SqlConnection(PlannerDatabase.Connect(false));
         await app.OpenAsync();
         using var ready = Command(app, "EXEC dbo.LinuxTestReady");
-        if (!Equals(await ready.ExecuteScalarAsync(), 1)) throw new InvalidOperationException("Runtime readiness failed.");
+        if (!Equals(await ready.ExecuteScalarAsync(), 1))
+            throw new InvalidOperationException("Runtime readiness failed.");
         Console.WriteLine("Test database ready (foundation version 1).");
     }
 
@@ -95,7 +100,8 @@ static class Provision
         string text = await File.ReadAllTextAsync(Path.Combine("schema", file));
         text = text.Replace(@"[IIS APPPOOL\MeridianPlanner]", "[planner_app]");
         foreach (string batch in Regex.Split(text, @"(?im)^[ \t]*GO[ \t]*\r?$"))
-            if (!string.IsNullOrWhiteSpace(batch)) await Execute(db, batch, tx);
+            if (!string.IsNullOrWhiteSpace(batch))
+                await Execute(db, batch, tx);
     }
 
 }

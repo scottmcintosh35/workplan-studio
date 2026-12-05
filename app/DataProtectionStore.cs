@@ -13,7 +13,8 @@ sealed class DataProtectionStore : IXmlRepository
         using var cmd = new SqlCommand("SELECT Xml FROM localid.DataProtectionKey ORDER BY Id", db);
         using var reader = cmd.ExecuteReader();
         var keys = new List<XElement>();
-        while (reader.Read()) keys.Add(XElement.Parse(reader.GetString(0)));
+        while (reader.Read())
+            keys.Add(XElement.Parse(reader.GetString(0)));
         return keys;
     }
 

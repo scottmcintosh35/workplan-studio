@@ -10,7 +10,8 @@ sealed class AuditPruner(ILogger<AuditPruner> log) : BackgroundService
         {
             await Task.Delay(TimeSpan.FromMinutes(1), stop);
             using var timer = new PeriodicTimer(TimeSpan.FromHours(24));
-            do await PruneOnce(stop);
+            do
+                await PruneOnce(stop);
             while (await timer.WaitForNextTickAsync(stop));
         }
         catch (OperationCanceledException) { }
@@ -30,7 +31,8 @@ sealed class AuditPruner(ILogger<AuditPruner> log) : BackgroundService
                 batch = Convert.ToInt32(await cmd.ExecuteScalarAsync(stop));
                 total += batch;
             } while (batch > 0);
-            if (total > 0) log.LogInformation("Removed {Count} account audit rows older than {Days} days.", total, days);
+            if (total > 0)
+                log.LogInformation("Removed {Count} account audit rows older than {Days} days.", total, days);
         }
         catch (SqlException e) { log.LogWarning(e, "Account audit pruning failed; will retry in 24 hours."); }
     }

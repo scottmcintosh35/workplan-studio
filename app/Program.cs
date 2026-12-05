@@ -20,9 +20,11 @@ if (args is ["db-init"])
 }
 var builder = WebApplication.CreateBuilder(args);
 
-if(args is ["reset-admin",var username]){
+if (args is ["reset-admin", var username])
+{
 
-    Environment.ExitCode=await LocalAccounts.Reset(username);return;
+    Environment.ExitCode = await LocalAccounts.Reset(username);
+    return;
 }
 LocalAccounts.Configure(builder);
 var app = builder.Build();
@@ -38,11 +40,16 @@ app.MapGet("/ready", async (CancellationToken stop) =>
         await using var command = new SqlCommand("EXEC dbo.LinuxTestReady", connection);
         {
             // Also require the latest account migration, so an app upgraded without re-running db-init reports not ready.
-            await using var accountCheck=new SqlCommand("SELECT CASE WHEN COL_LENGTH('localid.Person','LastLoginUtc') IS NOT NULL AND OBJECT_ID('localid.PruneAudit','P') IS NOT NULL AND OBJECT_ID('localid.DataProtectionKey','U') IS NOT NULL THEN (SELECT COUNT(*) FROM localid.Role WHERE Name IN ('Administrator','Project Manager','Contributor','Viewer')) ELSE 0 END",connection);
-            if(!Equals(await accountCheck.ExecuteScalarAsync(stop),4))return Results.StatusCode(503);
+            await using var accountCheck = new SqlCommand("SELECT CASE WHEN COL_LENGTH('localid.Person','LastLoginUtc') IS NOT NULL AND OBJECT_ID('localid.PruneAudit','P') IS NOT NULL AND OBJECT_ID('localid.DataProtectionKey','U') IS NOT NULL THEN (SELECT COUNT(*) FROM localid.Role WHERE Name IN ('Administrator','Project Manager','Contributor','Viewer')) ELSE 0 END", connection);
+            if (!Equals(await accountCheck.ExecuteScalarAsync(stop), 4))
+                return Results.StatusCode(503);
         }
         return Equals(await command.ExecuteScalarAsync(stop), 1)
-            ? Results.Ok(new { schema = 1, ready = true })
+            ? Results.Ok(new
+            {
+                schema = 1,
+                ready = true
+            })
             : Results.StatusCode(503);
     }
     catch (SqlException) { return Results.StatusCode(503); }
@@ -55,11 +62,15 @@ static class PlannerDatabase
 {
     public static string Secret(string name) => Environment.GetEnvironmentVariable(name)
         is { Length: > 0 } value ? value : throw new InvalidOperationException($"Missing {name}");
-    public static string Connect(bool admin) => new SqlConnectionStringBuilder {
-        DataSource = Environment.GetEnvironmentVariable("SQL_HOST") ?? "localhost,1433", InitialCatalog = admin ? "master" : "MeridianPlanner",
+    public static string Connect(bool admin) => new SqlConnectionStringBuilder
+    {
+        DataSource = Environment.GetEnvironmentVariable("SQL_HOST") ?? "localhost,1433",
+        InitialCatalog = admin ? "master" : "MeridianPlanner",
         UserID = admin ? Environment.GetEnvironmentVariable("SQL_ADMIN_USER") ?? "sa" : "planner_app",
         Password = Secret(admin ? "MSSQL_SA_PASSWORD" : "PLANNER_APP_PASSWORD"),
-        Encrypt = true, TrustServerCertificate = bool.Parse(Environment.GetEnvironmentVariable("SQL_TRUST_CERT") ?? "false"), ConnectTimeout = 5,
+        Encrypt = true,
+        TrustServerCertificate = bool.Parse(Environment.GetEnvironmentVariable("SQL_TRUST_CERT") ?? "false"),
+        ConnectTimeout = 5,
         ApplicationName = "Workplan Studio"
     }.ConnectionString;
 }
