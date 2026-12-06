@@ -147,6 +147,8 @@ static partial class LocalAccounts
                     response = Error(404, "Use Account > Users.");
                 else if (path == "/schedule-view.aspx")
                     response = actor.Can("projects.view") ? await ScheduleView(c, db, actor, post) : Results.StatusCode(403);
+                else if (path == "/help-feedback.aspx")
+                    response = await HelpFeedback(c, db, actor, post);
                 else if (path.EndsWith(".aspx", StringComparison.OrdinalIgnoreCase))
                     response = await Workspace(c, db, actor, path, post);
                 else if (path is "/" or "/index.html")
