@@ -200,8 +200,14 @@ dialog :is(button,select,input,textarea) {border-radius:var(--ui-radius)}
 p, small {color:var(--ui-muted)}
 /* Project legend and the combined (All projects) chart */
 :is(#projectLegend,#plannerLegend) button {background:transparent!important; color:var(--ui-text)!important; border-radius:6px!important; border:1px solid var(--ui-line)!important}
-:is(#multiGantt,.combined-pane) td button {background:transparent!important; color:var(--ui-text)!important; border-color:transparent!important}
-#multiGantt .project-group th {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important}
+:is(#multiGantt,.combined-pane) td button:not(.multi-bar) {background:transparent!important; color:var(--ui-text)!important; border-color:transparent!important}
+/* Project colors: keep each project's chosen color on its bars, group rows and calendar entries. */
+#multiGantt .project-group th, #workspace :is(.project-group,.project-band) td, :is(#overviewChart,#overviewSheet) tbody :is(.project-group,.project-band)>* {background:color-mix(in srgb,var(--project-color,var(--ui-accent)) 14%,var(--ui-surface))!important; color:var(--ui-strong)!important}
+#multiGantt .project-group :is(.owner,.project-heading) {border-inline-start:5px solid var(--project-color)!important}
+#multiGantt .multi-bar:not(.milestone) {border-radius:999px}
+#multiGantt .multi-bar i {border-radius:inherit}
+#hub .calGrid button.project-event {border:0!important; border-inline-start:5px solid var(--project-color)!important; border-radius:4px; background:color-mix(in srgb,var(--project-color) 16%,var(--ui-surface))!important; color:var(--ui-text)!important}
+#countyBoard button.calendar-entry {border-inline-start:4px solid var(--project-color)!important; background-color:color-mix(in srgb,var(--project-color) 14%,var(--ui-surface))!important; color:var(--ui-text)!important}
 /* Tables in the other views */
 .usageTask {background:var(--ui-surface-2)!important}
 #resources button, #hub td button {color:var(--county-link)!important; background:transparent!important}
