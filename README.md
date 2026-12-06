@@ -29,7 +29,7 @@ Use this option for a **new** installation on an x86-64 Linux Docker Standalone 
 
 SQL uses a persistent stack-scoped volume and has no host port. Reuse the stack to retain accounts and projects. The compiled application uses a separate cache volume. This recipe pins application version v0.2.2 and checks its exact commit before building.
 
-**Upgrading an existing Portainer stack:** when a new release is pinned in `compose.portainer.yaml` on `main`, back up the database as described in [Configuration and recovery](#configuration-and-recovery), then open the stack in Portainer and choose **Pull and redeploy**. Keep the same stack name, environment variables and volumes. The `compile` service builds the new version next to the cached previous build, `init` applies the database changes, and `app` starts once they succeed; `/ready` returns `"ready":true` again when the upgrade is complete. Optional variables: `SIGNIN_ATTEMPTS_PER_MINUTE` (default 30) and `AUDIT_RETENTION_DAYS` (default 0, keep all; otherwise at least 90).
+**Upgrading an existing Portainer stack:** when a new release is pinned in `compose.portainer.yaml` on `main`, back up the database as described in [Configuration and recovery](#configuration-and-recovery), then open the stack in Portainer and choose **Pull and redeploy**. Keep the same stack name, environment variables and volumes. The `compile` service builds the new version next to the cached previous build, `init` applies the database changes, and `app` starts once they succeed; `/ready` returns `"ready":true` again when the upgrade is complete. Optional variables: `SIGNIN_ATTEMPTS_PER_MINUTE` (default 30), `AUDIT_RETENTION_DAYS` (default 0, keep all; otherwise at least 90), and the backup settings `BACKUP_TIME`, `BACKUP_KEEP_DAYS`, `BACKUP_PATH` and `TZ` described in [Automatic backups](#automatic-backups).
 
 ## Ubuntu terminal and direct LAN access
 
@@ -123,8 +123,30 @@ Keep the process running or supervise the last command with systemd, using the p
 - By default, enter just the local username. Setting `ACCOUNT_DOMAIN` also permits a matching domain prefix at sign-in. This is a spelling convention for the same local account. The password is always verified locally.
 - Planner reads display names from enabled accounts. A unique full name resolves to the corresponding username. For legacy assignment spellings, edit `web/identity-aliases.js` before building. Map an alias to an existing local username. Authorization checks continue to use actual account identifiers.
 - To recover a forgotten administrator password, run `docker compose exec app dotnet Foundation.dll reset-admin USERNAME` from an interactive terminal. For a native installation, run the same dotnet command in the published directory with the app database environment loaded. Enter the new temporary password at the prompt. This requires an existing enabled administrator and never enrolls a new one.
-- Take regular full SQL backups with checksums. To create one using a SQL administration tool, run `BACKUP DATABASE [MeridianPlanner] TO DISK=N'/var/opt/mssql/data/workplan-before-upgrade.bak' WITH COPY_ONLY,CHECKSUM` using a **new filename**. Run `RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/workplan-before-upgrade.bak' WITH CHECKSUM`, then copy the backup off the database host. Protect it as confidential. Test a full restore on a different instance, re-establish the application login, and verify project, account and attachment data. Preserve config and custom web assets separately. A portable project export does not back up the installation.
+- With the bundled SQL Server (the Portainer stack or `compose.express.yaml`), backups are automatic; see [Automatic backups](#automatic-backups). With your own SQL Server, take regular full SQL backups with checksums. To create one using a SQL administration tool, run `BACKUP DATABASE [MeridianPlanner] TO DISK=N'/var/opt/mssql/data/workplan-before-upgrade.bak' WITH COPY_ONLY,CHECKSUM` using a **new filename**. Run `RESTORE VERIFYONLY FROM DISK=N'/var/opt/mssql/data/workplan-before-upgrade.bak' WITH CHECKSUM`, then copy the backup off the database host. Protect it as confidential. Test a full restore on a different instance, re-establish the application login, and verify project, account and attachment data. Preserve config and custom web assets separately. A portable project export does not back up the installation.
 - To upgrade, pause writes, retain the previous release and config, back up and verify SQL, then rebuild and run the new initializer and app (the app reports `/ready` as not ready until the new initializer has run) using the original installation method. Reuse the same credentials and persistent SQL volume. For rollback, restore the backup into a separate database instance, point the previous app version at that copy, verify, then switch traffic. Rolling back a database discards subsequent changes on that copy.
+
+## Automatic backups
+
+The Portainer stack and `compose.express.yaml` include a `backup` container. It backs up the `MeridianPlanner` database when it starts and then every night, checks each file with `RESTORE VERIFYONLY`, and deletes backups older than the retention period. Files are named `MeridianPlanner-YYYYMMDD-HHMMSS.bak` (UTC) and contain all accounts, projects, Planner boards, discussion attachments and settings. Protect them as confidential.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `BACKUP_TIME` | `02:30` | Nightly backup time, 24-hour `HH:MM`, in the `TZ` time zone. |
+| `TZ` | `UTC` | Time zone for `BACKUP_TIME`, for example `America/Chicago`. |
+| `BACKUP_KEEP_DAYS` | `14` | Days to keep backups. Older files are deleted only after a newer backup succeeds. |
+| `BACKUP_PATH` | `sql-backups` volume | Where backups are stored. By default this is a Docker volume on the same disk as the database, which protects against mistakes and bad upgrades but not against losing that disk. Set it to an absolute host folder on another disk or a mounted NAS share, for example `/mnt/nas/workplan-backups`; SQL Server writes as user ID 10001, which must be able to write there. |
+
+- **Check it is working:** the `backup` container is **healthy** while the latest backup succeeded and **unhealthy** after a failure. Its log lists each backup and the files it deleted.
+- **Take a backup now:** restart the `backup` container. It backs up as soon as it starts, for example before you try something risky.
+- **Restore a backup:**
+  1. Stop the `app` container.
+  2. Open a console in the `sql` container (in Portainer: **Containers → sql → Console**, command `/bin/bash`) and list the backups with `ls /var/opt/mssql/backup`.
+  3. Restore one, replacing `FILE` with its name. This replaces the current database:
+     ```sh
+     SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -Q "ALTER DATABASE [MeridianPlanner] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; RESTORE DATABASE [MeridianPlanner] FROM DISK=N'/var/opt/mssql/backup/FILE.bak' WITH REPLACE; ALTER DATABASE [MeridianPlanner] SET MULTI_USER;"
+     ```
+  4. Redeploy the stack, or start `init` and then `app`. The initializer reconnects the app's database login, which is required when restoring onto a different server.
 
 ## Verification
 

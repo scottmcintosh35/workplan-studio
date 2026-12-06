@@ -6,7 +6,7 @@ services:
       ACCEPT_EULA: ${ACCEPT_SQL_EULA:?Review the SQL Server terms and set ACCEPT_SQL_EULA=Y}
       MSSQL_PID: Express
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Generate a database administrator password}
-    volumes: ["sql-data:/var/opt/mssql"]
+    volumes: ["sql-data:/var/opt/mssql", "${BACKUP_PATH:-sql-backups}:/var/opt/mssql/backup"]
     restart: unless-stopped
     # The first start after a SQL Server image update upgrades the existing databases, which can take
     # several minutes. Failed checks inside start_period are not counted, and the first passing check
@@ -17,5 +17,67 @@ services:
       timeout: 6s
       retries: 24
       start_period: 15m
+  # Full database backup when this container starts and every night at BACKUP_TIME, checked with
+  # RESTORE VERIFYONLY and kept for BACKUP_KEEP_DAYS. Restart this container to take a backup now.
+  # Point BACKUP_PATH at a folder on another disk or a NAS so a copy survives losing this host's disk.
+  backup:
+    image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
+    platform: linux/amd64
+    user: root
+    restart: unless-stopped
+    depends_on:
+      sql:
+        condition: service_healthy
+    environment:
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?Set a strong SQL administrator password}
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${BACKUP_PATH:-sql-backups}:/var/opt/mssql/backup
+    entrypoint: ["/bin/bash", "-uc"]
+    command:
+      - |
+        dir=/var/opt/mssql/backup
+        case "$$BACKUP_TIME" in [01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9]) ;; *) echo "BACKUP_TIME must be HH:MM (24-hour)."; exit 1;; esac
+        case "$$BACKUP_KEEP_DAYS" in ""|*[!0-9]*|0) echo "BACKUP_KEEP_DAYS must be a whole number of days, at least 1."; exit 1;; esac
+        # SQL Server (user 10001) writes the backup files itself.
+        chown 10001:0 "$$dir" && chmod 770 "$$dir" || echo "Warning: could not change the backup folder's owner. SQL Server (user 10001) must be able to write to it."
+        backup() {
+          name="MeridianPlanner-$$(date -u +%Y%m%d-%H%M%S).bak"
+          echo "$$(date -Is) Backing up to $$name"
+          if /opt/mssql-tools18/bin/sqlcmd -S sql -U sa -C -b -l 60 -t 7200 -Q "BACKUP DATABASE [MeridianPlanner] TO DISK=N'$$dir/$$name.partial' WITH CHECKSUM, FORMAT, INIT; RESTORE VERIFYONLY FROM DISK=N'$$dir/$$name.partial' WITH CHECKSUM;"; then
+            mv "$$dir/$$name.partial" "$$dir/$$name"
+            find "$$dir" -maxdepth 1 \( -name 'MeridianPlanner-*.bak' -mmin +$$((BACKUP_KEEP_DAYS * 1440)) -o -name 'MeridianPlanner-*.partial' -mmin +1440 \) -print -delete
+            echo ok > /tmp/backup-state
+            echo "$$(date -Is) Backup $$name verified."
+          else
+            find "$$dir" -maxdepth 1 -name "$$name.partial" -delete
+            echo failed > /tmp/backup-state
+            echo "$$(date -Is) Backup failed. The next attempt is at $$BACKUP_TIME, or restart this container to retry."
+          fi
+        }
+        # On a new install the database appears once the initializer has run.
+        for i in $$(seq 120); do
+          [ "$$(/opt/mssql-tools18/bin/sqlcmd -S sql -U sa -C -l 30 -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM sys.databases WHERE name='MeridianPlanner'" 2>/dev/null)" = 1 ] && break
+          [ "$$i" = 1 ] && echo "Waiting for the MeridianPlanner database to be created."
+          sleep 30
+        done
+        backup
+        while :; do
+          now=$$(date +%s)
+          next=$$(date -d "today $$BACKUP_TIME" +%s)
+          [ "$$next" -gt "$$now" ] || next=$$(date -d "tomorrow $$BACKUP_TIME" +%s)
+          sleep $$((next - now))
+          backup
+        done
+    # Unhealthy when the latest backup failed, so a problem shows up in Portainer.
+    healthcheck:
+      test: ["CMD-SHELL", "! grep -qx failed /tmp/backup-state"]
+      interval: 1m
+      timeout: 5s
+      retries: 2
+      start_period: 1m
 volumes:
   sql-data:
+  sql-backups:
