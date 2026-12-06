@@ -1784,7 +1784,7 @@ function applyScheduleGroup(mode,value){
 function scopeControls(){
  const supported=['gantt','calendar'].includes(activeMode),combined=activeMode==='gantt'&&scheduleScope('gantt')!=='selected';
  $('scopeLabel').hidden=!supported;
- $('meetingOpen').hidden=!supported||!(accountScheduleView.groups?.length||accountScheduleView.sharedGroups?.length);
+ $('meetingOpen').hidden=!supported;
  $('manageProjectGroups').hidden=!supported||!accountScheduleView.groups?.length;
  $('pickProjectColor').hidden=!supported||!edit||!db[idx];
  const color=customProjectColor(db[idx]);
@@ -2111,7 +2111,7 @@ function splitOverview(host,timeWidth,axisStart,span){
  prepareTaskSheet(null,table,bars);
  syncGridScroll(sheet,chart);installGanttDivider(divider,split);overviewResize.disconnect();overviewResize.observe(timeline);queueArrows();
 }
-function chooseScheduleProjects(surface){
+function chooseScheduleProjects(surface,options={}){
  const planner=surface==='planner';
  const mode=planner?'planner':activeMode;
  const previous=new Set(savedScheduleProjects(mode)),dialog=document.createElement('dialog');
@@ -2125,8 +2125,8 @@ function chooseScheduleProjects(surface){
    box.checked=previous.size?previous.has(box.value):i===idx;
    label.append(box,document.createTextNode(p.name+(p.archived?' (archived)':'')));field.append(label);
  });
- const label=document.createElement('label');label.textContent='Save as a named group (optional)';
- const groupName=document.createElement('input');groupName.name='groupName';groupName.maxLength=80;
+ const label=document.createElement('label');label.textContent=options.requireGroup?'Group name':'Save as a named group (optional)';
+ const groupName=document.createElement('input');groupName.name='groupName';groupName.maxLength=80;groupName.required=!!options.requireGroup;
  label.append(groupName);field.after(label);
  const error=document.createElement('p');error.setAttribute('role','alert');label.after(error);
  const validate=()=>{apply.disabled=!form.querySelector('input:checked')};validate();form.onchange=validate;
@@ -2136,7 +2136,7 @@ function chooseScheduleProjects(surface){
    apply.disabled=true;
    const patch={[mode]:'custom',[mode+'Projects']:JSON.stringify(ids)};
    if(groupName.value.trim())patch.groupName=groupName.value.trim();
-   if(await saveScheduleView(patch,text=>{error.textContent=text}))dialog.close();
+   if(await saveScheduleView(patch,text=>{error.textContent=text})){dialog.close();options.then?.()}
    else validate();
  };
  dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
@@ -2905,7 +2905,7 @@ $('submitHours').onclick=()=>submitHours().catch(e=>$('teamMsg').textContent=e.m
  manage:[['Portfolio','@portfolio fieldsProject @performance'],['Team','@team @pool @time'],['Tracking','@risk'],['Templates','templateSave templateNew']],
  report:[['Explore','@report @bench @analysis reportDesigner'],['Status','saveStatus'],['Publish','printView printReport xlsxSave']],
  project:[['Projects','newProject inspectMaster archiveProject deleteCounty renameCounty userPermissions'],['Calendar','calendar shiftEditor'],['Baseline','capture numberedBaseline interimSave'],['Settings','budget defineFields scopeFormulas organize'],['Exchange','openPlan saveXML !details']],
- view:[['Task views','@gantt @sheet @resource'],['Display','companionChoice statusLayout projectRollup plotProgress'],['Timescale','zoom comparison critical'],['Timeline','timelineToggle linkToggle pinnedOnly timelineExport'],['Analysis','filter sort pathMode'],['Customize','namedTimeline barsEditor indicatorEditor notifications']],
+ view:[['Task views','@gantt @sheet @resource'],['Display','companionChoice statusLayout projectRollup plotProgress'],['Timescale','zoom comparison critical'],['Timeline','timelineToggle linkToggle pinnedOnly timelineExport'],['Analysis','filter sort pathMode'],['Meetings','meetingCommand'],['Customize','namedTimeline barsEditor indicatorEditor notifications']],
  format:[['Gantt chart','formatLabels formatColors'],['Page','formatPages']]
 };
 // Original two-stroke drawings share a 24-unit grid at both ribbon sizes.
@@ -2942,7 +2942,7 @@ const ribbonGlyphs={
  task:'newTask newProject',milestone:'milestone',repeat:'repeatSeries refresh',info:'editSelected fieldsProject renameCounty about whats-new',
  gantt:'@gantt formatPlan inspectMaster namedTimeline @portfolio',sheet:'@sheet @resource taskOps defineFields templateNew',
  people:'assign addResource reassignTeam userPermissions @team @pool',link:'editLinks',progress:'progressCmd',
- check:'bulkProgress',clock:'resumeWork shiftEditor @time',calendar:'calendar',chart:'@report @bench @analysis @performance rateEditor financeEntry budget reportDesigner',
+ check:'bulkProgress',clock:'resumeWork shiftEditor @time',calendar:'calendar meetingCommand',chart:'@report @bench @analysis @performance rateEditor financeEntry budget reportDesigner',
  sliders:'taskAutomation level capacityLevel levelCommand layoutPrefs formatColors organize barsEditor',folder:'openNative fileOpen openPlan',
  save:'saveNative templateSave saveStatus',print:'filePrint printGantt printView printReport formatPages',copy:'copyRows',
  archive:'archiveProject',delete:'deleteCounty',baseline:'capture numberedBaseline interimSave',
@@ -2989,7 +2989,11 @@ function setupRibbonWidths(){
      const items=g.querySelector('.ribbon-items'),caption=g.querySelector('.ribbon-caption'),name=caption.textContent;
      const toggle=document.createElement('button');toggle.type='button';toggle.className='width-menu group-toggle';toggle.hidden=true;
      toggle.append(items.querySelector('.icon-well')?.cloneNode(true)||ribbonIcon('layoutPrefs'),name);
-     items.id ||= 'width-items-'+tab+'-'+i;toggle.setAttribute('popovertarget',items.id);g.prepend(toggle);
+     items.id ||= 'width-items-'+tab+'-'+i;g.prepend(toggle);
+     // A group with one command folds to that command itself rather than a menu holding a single item.
+     const only=items.children.length===1&&items.firstElementChild.matches('button')?items.firstElementChild:null;
+     if(only){toggle.replaceChildren(items.querySelector('.icon-well')?.cloneNode(true)||ribbonIcon('layoutPrefs'),only.textContent.trim());toggle.onclick=()=>only.click()}
+     else toggle.setAttribute('popovertarget',items.id);
      items.addEventListener('toggle',()=>{
        if(!items.matches(':popover-open'))return;
        const r=toggle.getBoundingClientRect();items.style.left=Math.max(0,Math.min(r.left,innerWidth-items.offsetWidth))+'px';items.style.top=r.bottom+'px';
@@ -2997,7 +3001,7 @@ function setupRibbonWidths(){
      const handle=document.createElement('span');handle.className='width-divider';handle.tabIndex=0;
      handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
      handle.setAttribute('aria-label','Resize '+name);handle.title='Drag or use arrow keys to resize. Double-click for automatic width.';
-     g.append(handle);return {g,items,caption,name,toggle,handle};
+     g.append(handle);return {g,items,caption,name,label:only?only.textContent.trim():name,toggle,handle};
    });
    let frame=0,drag=null,visible=[];
    function widths(){const value=load()[tab];return value && typeof value==='object' && !Array.isArray(value)?value:{}}
@@ -3017,7 +3021,7 @@ function setupRibbonWidths(){
        p.items.removeAttribute('popover');p.toggle.hidden=true;p.caption.hidden=false;
        p.g.removeAttribute('data-density');p.g.style.width='max-content';
        p.auto=Math.ceil(p.g.getBoundingClientRect().width);
-       p.min=Math.min(96,Math.max(64,p.name.length*6+16));
+       p.min=Math.min(96,Math.max(64,p.label.length*6+16));
        p.handle.hidden=p===visible.at(-1);
      }
      // When minimum widths cannot share one row, keep complete groups on a second ribbon line.

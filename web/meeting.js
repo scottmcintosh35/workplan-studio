@@ -53,7 +53,7 @@ async function meetingRequest(group,workspace,review){
 
 function openStaffMeeting(selection){
  const groups=[...(accountScheduleView.groups||[]),...(accountScheduleView.sharedGroups||[])];
- if(!groups.length)return;
+ if(!groups.length){meetingIntro();return}
  const dialog=document.createElement('dialog');
  dialog.id='staffMeeting';dialog.setAttribute('aria-labelledby','meetingTitle');
  dialog.style.cssText='width:min(940px,92vw);max-height:85vh;overflow:auto';
@@ -129,4 +129,19 @@ function openStaffMeeting(selection){
  dialog.onclose=()=>{serial++;dialog.remove()};
  document.body.append(dialog);dialog.showModal();load();
 }
+// Without a saved group there is nothing to review yet: explain project groups and offer to create one.
+function meetingIntro(){
+ const dialog=document.createElement('dialog');
+ dialog.id='meetingIntro';dialog.setAttribute('aria-labelledby','meetingIntroTitle');dialog.style.maxWidth='min(520px,92vw)';
+ dialog.innerHTML='<h2 id="meetingIntroTitle">Staff meeting</h2><p>A staff meeting reviews a <strong>project group</strong>: the projects you go over together each week. It shows overdue work, the next two weeks, and what changed since your last review.</p><p>You don\u2019t have a project group yet. Create one to start.</p><footer><button type="button" data-action="close">Cancel</button><button type="button" class="primary" data-action="create">Create a project group</button></footer>';
+ dialog.querySelector('[data-action=close]').onclick=()=>dialog.close();
+ dialog.querySelector('[data-action=create]').onclick=()=>{
+   dialog.close();
+   if(!['gantt','calendar'].includes(activeMode))view('gantt');
+   chooseScheduleProjects(undefined,{requireGroup:true,then:()=>openStaffMeeting($('scheduleScope').value)});
+ };
+ dialog.onclose=()=>dialog.remove();
+ document.body.append(dialog);dialog.showModal();
+}
 $('meetingOpen').onclick=()=>openStaffMeeting($('scheduleScope').value);
+$('meetingCommand').onclick=()=>openStaffMeeting(['gantt','calendar'].includes(activeMode)?$('scheduleScope').value:'');
