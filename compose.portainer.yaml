@@ -50,12 +50,15 @@ services:
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set a strong SQL administrator password}
     volumes:
       - sql-data:/var/opt/mssql
+    # The first start after a SQL Server image update upgrades the existing databases, which can take
+    # several minutes. Failed checks inside start_period are not counted, and the first passing check
+    # still marks the container healthy at once, so a long start_period does not slow normal starts.
     healthcheck:
       test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q 'SELECT 1' >/dev/null"]
       interval: 10s
       timeout: 6s
       retries: 30
-      start_period: 40s
+      start_period: 15m
 
   init:
     <<: *runtime
