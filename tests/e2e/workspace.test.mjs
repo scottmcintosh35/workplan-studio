@@ -57,6 +57,38 @@ async function createUser(page, { username, password, role, deny = [] }) {
   await page.waitForURL(/notice=saved/);
 }
 
+// Workspace saves (POST /data.aspx) a page makes, by status, so a test can see a stale save
+// being refused (409) and retried.
+function recordSaves(page) {
+  const statuses = [];
+  page.on('response', r => { if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/data.aspx') statuses.push(r.status()); });
+  return statuses;
+}
+
+async function addProject(page, name) {
+  await page.click('[data-tab="project"]');
+  await page.click('#newProject');
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('[name=name]').fill(name);
+  const saved = page.waitForResponse(r => r.url().endsWith('/data.aspx') && r.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  assert.equal((await saved).status(), 200);
+  await page.locator('#projects option', { hasText: name }).first().waitFor({ state: 'attached' });
+}
+
+// Opens the new-task dialog in a project and saves it; resolves with the final save response.
+async function addTask(page, project, name, finalStatus) {
+  await selectProject(page, project);
+  await page.click('[data-tab="task"]');
+  await page.click('#newTask');
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('[name=name]').fill(name);
+  await dialog.locator('[name=days]').fill('2');
+  const done = page.waitForResponse(r => r.url().endsWith('/data.aspx') && r.request().method() === 'POST' && r.status() === finalStatus);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  return done;
+}
+
 test('first administrator enrolls, signs in and the workspace loads cleanly', async () => {
   const page = await open();
   await page.goto(base + '/setup');
@@ -230,6 +262,44 @@ test('help ratings are saved per account and only administrators see the totals'
   assert.deepEqual(await row.locator('td').allTextContents(), ['Add and edit tasks', '1', '0']);
   assert.deepEqual(page.problems, []);
   await page.context().close();
+});
+
+test('concurrent edits: different projects merge, the same project asks to redo', async () => {
+  const first = await open();
+  await signIn(first, admin);
+  await dismissTour(first);
+  await addProject(first, 'Merge Alpha');
+  await addProject(first, 'Merge Bravo');
+
+  // Both of these load the workspace now, so each holds a copy that the other's save makes stale.
+  const second = await open();
+  await signIn(second, admin);
+  await dismissTour(second);
+  const third = await open();
+  await signIn(third, admin);
+  await dismissTour(third);
+  const secondSaves = recordSaves(second), thirdSaves = recordSaves(third);
+
+  await addTask(first, 'Merge Alpha', 'Alpha task from first', 200);
+  // A different project: the stale save is refused, merged in the browser and saved again.
+  await addTask(second, 'Merge Bravo', 'Bravo task from second', 200);
+  assert.deepEqual(secondSaves, [409, 200]);
+  assert.equal(await second.locator('dialog[open]').count(), 0, 'no conflict dialog for independent projects');
+
+  // The same project: both stale saves add a task, which cannot be merged, so the user redoes it.
+  await addTask(third, 'Merge Alpha', 'Alpha task from third', 409);
+  await third.locator('dialog[open]').waitFor();
+  assert.deepEqual(thirdSaves, [409]);
+
+  const { projects } = await (await first.request.get(base + '/data.aspx')).json();
+  const tasks = name => projects.find(p => p.name === name).tasks.map(t => t.name);
+  assert.deepEqual(tasks('Merge Alpha'), ['Alpha task from first']);
+  assert.deepEqual(tasks('Merge Bravo'), ['Bravo task from second']);
+  for (const page of [first, second, third]) {
+    // The refused stale saves above are expected; the browser logs each one to the console.
+    assert.deepEqual(page.problems.filter(p => !p.includes('status of 409')), []);
+    await page.context().close();
+  }
 });
 
 test('logout asks for confirmation and ends the session', async () => {
