@@ -134,7 +134,7 @@ static partial class LocalAccounts
             return Results.Json((await db.Rows(sql, args.ToArray())).Select(r => r[0]));
         }
         string op = c.Request.Query["op"].ToString();
-        bool edit = actor.Grants.Overlaps(["projects.create", "projects.edit", "tasks.edit", "tasks.assigned", "resources.manage"]);
+        bool edit = CanEdit(actor);
         if (path == "/county.aspx" && !post)
         {
             var visit = (await db.Rows("EXEC dbo.CountyVisit @p0", actor.Name)).Single();
