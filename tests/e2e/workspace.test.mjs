@@ -422,19 +422,36 @@ test('planner card discussion and staff meeting review', async () => {
   await page.keyboard.press('Escape');
 
   // Staff meeting for a project group: first review, then the changes since that review.
-  const { projects } = await (await page.request.get(base + '/data.aspx')).json();
-  const garden = projects.find(p => p.name === 'E2E Garden');
-  const group = await page.request.post(base + '/schedule-view.aspx', { headers: { 'X-Meridian': 'schedule' }, form: { gantt: 'custom', ganttProjects: JSON.stringify([garden.key]), groupName: 'Garden crew' } });
-  assert.equal(group.status(), 200);
   await page.goto(base + '/');
   await dismissTour(page);
+  // With no group yet, the button is still offered and explains how to create one.
   await page.selectOption('#workspaceView', 'gantt');
+  assert.ok(await page.locator('#meetingOpen').isVisible());
+  await page.selectOption('#workspaceView', 'sheet');
+  await page.click('[data-tab="view"]');
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  // The ribbon command, or the folded group button that runs it on a narrow ribbon.
+  await page.locator('#cmd-view button:visible', { hasText: 'Staff meeting' }).click();
+  const intro = page.locator('#meetingIntro');
+  assert.match(await intro.textContent(), /don’t have a project group yet/);
+  await intro.locator('[data-action=create]').click();
+  const picker = page.locator('#scheduleProjectPicker');
+  for (const box of await picker.locator('[name=project]').all())
+    await box.setChecked((await box.locator('..').textContent()) === 'E2E Garden');
+  // The group name is required here; without one the picker stays open.
+  await picker.locator('[type=submit]').click();
+  assert.ok(await picker.isVisible());
+  await picker.locator('[name=groupName]').fill('Garden crew');
+  await picker.locator('[type=submit]').click();
   const meeting = page.locator('#staffMeeting');
+  const ready = () => page.waitForFunction(() => document.querySelector('#staffMeeting [data-action=review]')?.disabled === false);
+  await ready();
+  assert.equal(await page.inputValue('#workspaceView'), 'gantt');
+  assert.equal(await meeting.locator('select option:checked').textContent(), 'Garden crew');
   const openMeeting = async () => {
     await page.click('#meetingOpen');
-    await page.waitForFunction(() => document.querySelector('#staffMeeting [data-action=review]')?.disabled === false);
+    await ready();
   };
-  await openMeeting();
   assert.match(await meeting.locator('article').textContent(), /This is your first review/);
   await meeting.locator('[data-action=review]').click();
   await assert.doesNotReject(meeting.getByText('Review saved to your account.').waitFor());

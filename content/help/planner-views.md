@@ -19,7 +19,7 @@ Use Manage groups to select a saved group, change its name or project checkboxes
 
 In Manage groups, check the accounts under Share with users and choose Save and apply. Recipients can open Show > Shared with me in any schedule. Clear a recipient and save to stop sharing. The owner manages the group. Applying it saves a selection for the recipient’s open view.
 
-Choose Staff meeting and select a saved or shared group. Weekly look-ahead shows overdue work and the next 14 calendar days, including milestones and assignments. Click a task for details or Print agenda for a meeting copy. What changed compares the current schedule to your last saved review. Click Mark reviewed after your meeting to set the starting point for next time. Each person has their own review for each group.
+Choose Staff meeting on the View tab, or beside Show in Gantt chart and Calendar, then select a saved or shared group. If you have no group yet, Staff meeting explains project groups and offers Create a project group, which asks for the group name and its projects. Weekly look-ahead shows overdue work and the next 14 calendar days, including milestones and assignments. Click a task for details or Print agenda for a meeting copy. What changed compares the current schedule to your last saved review. Click Mark reviewed after your meeting to set the starting point for next time. Each person has their own review for each group.
 
 ## Tip
 
