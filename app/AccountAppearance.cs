@@ -20,7 +20,7 @@ static partial class LocalAccounts
         var brand = Brand(c);
         bool admin = c.Request.Path.StartsWithSegments("/admin");
         var heading = admin ? Nav(c.Request.Path.Value!) : "<div class='card-brand'>" + Mark + "<div><strong>" + E(brand.Label) + "</strong><small>" + E(brand.Subtitle) + "</small></div></div>";
-        return Results.Content("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>" + E(title) + " | " + E(brand.Label) + "</title><link rel=stylesheet href='/theme.css'><link rel=stylesheet href='/accounts.css'><script defer src='/accounts.js'></script></head><body class='account-page " + (admin ? "administration" : "auth") + "'><header class='mast'>" + Mark + E(brand.Label) + "</header><main>" + heading + "<h1>" + E(title) + "</h1>" + body + (c.Request.Path == "/login" ? "<footer>Authorized users only.</footer>" : "") + "</main></body></html>", "text/html; charset=utf-8", statusCode: status);
+        return Results.Content("<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>" + E(title) + " | " + E(brand.Label) + "</title><script src='/theme-init.js'></script><link rel=stylesheet href='/theme.css'><link rel=stylesheet href='/accounts.css'><link rel=stylesheet href='/modern.css'><script defer src='/accounts.js'></script></head><body class='account-page " + (admin ? "administration" : "auth") + "'><header class='mast'>" + Mark + E(brand.Label) + "</header><main>" + heading + "<h1>" + E(title) + "</h1>" + body + (c.Request.Path == "/login" ? "<footer>Authorized users only.</footer>" : "") + "</main></body></html>", "text/html; charset=utf-8", statusCode: status);
     }
     static string Field(string name, string label, string type = "text", string value = "", bool required = true)
     {
@@ -62,7 +62,7 @@ static partial class LocalAccounts
         var brand = Brand(c);
         html = Regex.Replace(html, @"<title>[^<]*</title>", _ => "<title>" + E(brand.Label) + "</title><link rel='stylesheet' href='/accounts.css'><script defer src='/accounts.js'></script>", RegexOptions.None, TimeSpan.FromSeconds(1));
         html = Regex.Replace(html, "(<b id=\"siteTitle\">)[^<]*(</b><span class=\"product-name\">)[^<]*(</span>)", m => m.Groups[1].Value + E(brand.Label) + m.Groups[2].Value + E(brand.Subtitle) + m.Groups[3].Value);
-        var menu = "<details class='account-menu'><summary>" + E(actor.Name) + " <span class='role-badge'>" + E(actor.Role) + "</span> <span aria-hidden='true'>&#x25BE;</span></summary><section><a href='/account'>My account</a>" + (actor.Can("users.manage") ? "<a href='/admin/users'>Users</a><a href='/admin/settings'>Settings</a>" : "") + Form(c, "", "Log out", "/logout") + "</section></details>";
+        var menu = "<details class='account-menu'><summary>" + E(actor.Name) + " <span class='role-badge'>" + E(actor.Role) + "</span> <span aria-hidden='true'>&#x25BE;</span></summary><section><label class='theme-row'>Appearance <select class='theme-choice'><option value=light>Light</option><option value=dark>Dark</option><option value=system>Match system</option></select></label><a href='/account'>My account</a>" + (actor.Can("users.manage") ? "<a href='/admin/users'>Users</a><a href='/admin/settings'>Settings</a>" : "") + Form(c, "", "Log out", "/logout") + "</section></details>";
         return html.Replace(HeaderEnd, "</button>" + menu + "</header>", StringComparison.Ordinal) + workspace;
     }
 }

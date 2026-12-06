@@ -27,7 +27,7 @@ static partial class LocalAccounts
     static CookieOptions Options() => new() { HttpOnly = true, SameSite = SameSiteMode.Strict, Secure = Secure, Path = "/" };
     // Generic code whose source is public. planner.js (permission-gated), help.js and help-content.js
     // (branded per site) and the site configuration scripts still go through the session check.
-    static readonly HashSet<string> PublicScripts = ["/compat.js", "/accounts.js", "/meeting.js", "/planner-model.js", "/directory.js", "/exceljs.min.js"];
+    static readonly HashSet<string> PublicScripts = ["/compat.js", "/accounts.js", "/theme-init.js", "/meeting.js", "/planner-model.js", "/directory.js", "/exceljs.min.js"];
     internal static bool PublicAsset(string path) => PublicScripts.Contains(path) ||
         Path.GetExtension(path).ToLowerInvariant() is ".css" or ".png" or ".svg" or ".ico" or ".woff" or ".woff2";
     public static void Configure(WebApplicationBuilder b)
