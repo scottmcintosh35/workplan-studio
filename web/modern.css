@@ -1,0 +1,234 @@
+/* Modern appearance: light by default, dark when <html data-theme="dark"> (set by theme-init.js).
+   Loaded after every other stylesheet. Screen only: printouts keep the plain print styles. */
+@media screen {
+:root {
+  --ui-canvas:#f1f5f9; --ui-surface:#fff; --ui-surface-2:#f8fafc; --ui-chrome:#fff;
+  --ui-line:#e2e8f0; --ui-line-soft:#f1f5f9; --ui-input-line:#d5dde7;
+  --ui-text:#1e293b; --ui-strong:#0f172a; --ui-muted:#64748b; --ui-faint:#7b8aa0;
+  --ui-accent:#4f46e5; --ui-accent-strong:#4338ca; --ui-accent-soft:#eef2ff; --ui-accent-line:#e0e7ff;
+  --ui-hover:#f1f5f9; --ui-bar:#c7d2fe; --ui-bar-fill:#6366f1; --ui-milestone:#4338ca; --ui-summary:#334155;
+  --ui-critical:#fecdd3; --ui-critical-fill:#e11d48; --ui-link-line:#94a3b8; --ui-nonwork:#f8fafc;
+  --ui-shadow:0 1px 3px rgb(15 23 42/.06); --ui-radius:8px;
+  --county-navy:#312e81; --county-ink:var(--ui-text); --county-paper:var(--ui-surface); --county-fog:var(--ui-surface-2);
+  --county-line:var(--ui-line); --county-blue:#6366f1; --county-red:#e11d48; --county-selected:var(--ui-accent-soft);
+  --county-muted:var(--ui-muted); --county-link:#3730a3; --county-green:#4f46e5;
+  --county-font:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
+  --county-radius:8px; --layout-border:var(--ui-line); --layout-row:34px; --layout-heading:46px;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --ui-canvas:#0b1220; --ui-surface:#111827; --ui-surface-2:#0f1729; --ui-chrome:#0f172a;
+  --ui-line:#1f2a3a; --ui-line-soft:#1a2333; --ui-input-line:#334155;
+  --ui-text:#e2e8f0; --ui-strong:#f8fafc; --ui-muted:#94a3b8; --ui-faint:#64748b;
+  --ui-accent:#818cf8; --ui-accent-strong:#c7d2fe; --ui-accent-soft:#1e1b4b; --ui-accent-line:#312e81;
+  --ui-hover:#1e293b; --ui-bar:#3730a3; --ui-bar-fill:#818cf8; --ui-milestone:#a5b4fc; --ui-summary:#cbd5e1;
+  --ui-critical:#4c0519; --ui-critical-fill:#fb7185; --ui-link-line:#475569; --ui-nonwork:#0d1424;
+  --ui-shadow:none;
+  --county-navy:#a5b4fc; --county-link:#a5b4fc; --county-blue:#818cf8; --county-red:#fb7185; --county-green:#818cf8;
+}
+
+/* Page, header and tabs */
+body {background:var(--ui-canvas)!important; color:var(--ui-text)!important; font-family:var(--county-font)!important}
+header {height:52px!important; background:var(--ui-chrome)!important; color:var(--ui-text)!important; border-bottom:1px solid var(--ui-line)!important; box-shadow:var(--ui-shadow)}
+header #siteTitle, header b {color:var(--ui-strong)!important; font-weight:650!important; font-size:16px!important}
+header .product-name {color:var(--ui-muted)!important; border-color:var(--ui-line)!important}
+header .meridian-mark {background-image:linear-gradient(#c7d2fe 0 0),linear-gradient(#6366f1 0 0),linear-gradient(var(--ui-strong) 0 0)!important}
+header #saveNative, .account-menu summary {border:1px solid var(--ui-line)!important; color:var(--ui-text)!important; background:transparent!important; border-radius:var(--ui-radius)!important}
+header #saveNative {height:32px!important; padding:0 12px!important; font-size:12px!important}
+header #saveNative:hover, .account-menu summary:hover {background:var(--ui-hover)!important}
+.toolbar #heading {color:var(--ui-strong)!important; height:52px!important; line-height:52px!important; font-weight:600!important}
+#countyStatus, #who {color:var(--ui-muted)!important}
+.help-trigger {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important; border:1px solid var(--ui-accent-line)!important; border-radius:var(--ui-radius)!important}
+.account-menu .role-badge {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important}
+.account-menu section {background:var(--ui-surface)!important; border-color:var(--ui-line)!important; border-radius:10px; box-shadow:0 8px 24px rgb(15 23 42/.14); padding:6px!important; width:220px!important}
+.account-menu a, .account-menu button {color:var(--ui-text)!important; border-radius:6px}
+.account-menu a:hover, .account-menu button:hover {background:var(--ui-hover)!important}
+nav, .tabs {background:var(--ui-chrome)!important; border:0!important}
+#tabs {padding:0 16px!important; gap:4px!important; border-bottom:1px solid var(--ui-line)!important}
+#tabs button {padding:10px 14px!important; font-size:13px!important; color:var(--ui-muted)!important; background:transparent!important; border-radius:0!important}
+#tabs button:hover {color:var(--ui-strong)!important}
+#tabs button[aria-pressed=true] {color:var(--ui-accent-strong)!important; box-shadow:inset 0 -2px var(--ui-accent)!important; font-weight:600!important}
+#tabs [data-tab=file], #tabs [data-tab=file][aria-pressed=true] {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important; border-radius:var(--ui-radius)!important; margin:5px 4px 5px 0; padding:5px 14px!important; box-shadow:none!important}
+
+/* Ribbon */
+.commands {background:var(--ui-chrome)!important; min-height:84px!important; padding:8px 16px 4px!important; border-bottom:1px solid var(--ui-line)}
+.ribbon-group {border-color:var(--ui-line-soft)!important}
+.ribbon-caption {color:var(--ui-faint)!important; font-size:10.5px!important; letter-spacing:.02em}
+.commands .ribbon-items>button, .commands .width-menu {border:1px solid transparent!important; background:transparent!important; border-radius:10px!important; color:var(--ui-text)!important}
+.commands .ribbon-items>button:hover:enabled, .commands .width-menu:hover {background:var(--ui-hover)!important; border-color:transparent!important}
+.commands .ribbon-items>button.primary {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important}
+.ribbon-items>label, .ribbon-items label {color:var(--ui-text)}
+.ribbon-items[popover] {background:var(--ui-surface)!important; border:1px solid var(--ui-line)!important; border-radius:10px; box-shadow:0 8px 24px rgb(15 23 42/.14)}
+.command-icon {stroke:var(--ui-accent)!important; stroke-width:1.6!important}
+.command-icon .icon-detail {stroke:#818cf8}
+:root[data-theme=dark] .command-icon {stroke:#a5b4fc!important}
+:root[data-theme=dark] .command-icon .icon-detail {stroke:#6366f1}
+#quickAccess {background:var(--ui-surface-2)!important}
+#quickAccess section {border-color:var(--ui-line)!important}
+#quickAccess h2 {color:var(--ui-accent-strong)!important}
+#quickAccess button {background:var(--ui-surface)!important; border-color:var(--ui-line)!important; border-radius:6px!important; color:var(--ui-text)!important}
+#quickAccess button:enabled:hover {background:var(--ui-hover)!important}
+
+/* Toolbar and controls */
+main {padding:12px 16px 8px!important; background:var(--ui-canvas)}
+.toolbar {border:0!important; padding:4px 0 10px!important; gap:12px!important}
+.toolbar label, #scheduleContext label {color:var(--ui-muted)!important; font-size:12px!important}
+:is(.commands,.toolbar,#scheduleContext) select, .toolbar button, #scheduleContext button {
+  border:1px solid var(--ui-input-line)!important; background-color:var(--ui-surface)!important; border-radius:var(--ui-radius)!important;
+  min-height:32px; font-size:12.5px!important; color:var(--ui-text)!important}
+:is(.commands,.toolbar,#scheduleContext) select {padding:0 26px 0 10px!important}
+.toolbar button, #scheduleContext button {padding:0 12px!important}
+.toolbar button:hover, #scheduleContext button:hover {background-color:var(--ui-hover)!important}
+:root[data-theme=dark] :is(.commands,.toolbar,#scheduleContext) select {background-image:linear-gradient(45deg,transparent 50%,#94a3b8 50%),linear-gradient(135deg,#94a3b8 50%,transparent 50%)!important}
+:is(button,select,input,textarea):focus-visible {outline:2px solid var(--ui-accent)!important; outline-offset:1px}
+:is(input,select,textarea) {color:var(--ui-text); background-color:var(--ui-surface); border-color:var(--ui-input-line)}
+:is(.commands,.toolbar) input[type=checkbox], input[type=checkbox] {accent-color:var(--ui-accent)!important}
+#stats, #projectSummary {color:var(--ui-muted)!important}
+#dueAlert {border-radius:var(--ui-radius)}
+
+/* Panels */
+#phaseOverview {background:var(--ui-surface)!important; border:1px solid var(--ui-line)!important; border-radius:12px!important; padding:10px 14px!important; box-shadow:var(--ui-shadow); color:var(--ui-text)}
+#phaseOverview strong {color:var(--ui-strong)}
+.phaseTrack {border-color:var(--ui-line-soft)!important}
+#phases .phaseBand, .phaseTrack:nth-child(even) button {background:var(--ui-accent-soft)!important; border:0!important; border-left:3px solid var(--ui-accent)!important; border-radius:6px!important; color:var(--ui-accent-strong)!important}
+:is(#projectLegend,#plannerLegend):not([hidden]) {border-color:var(--ui-line)!important; color:var(--ui-text)!important}
+
+/* Gantt chart and task sheet */
+#workspace, body[data-current-mode=gantt] #workspace, body[data-current-mode=gantt] #multiGantt {border:1px solid var(--ui-line)!important; border-radius:12px; background:var(--ui-surface)!important; box-shadow:var(--ui-shadow)}
+body[data-current-mode=gantt] :is(#sheet,#chart,.combined-pane,#multiGantt:not(:has(.combined-split))) {
+  background:repeating-linear-gradient(to bottom,var(--ui-surface) 0 calc(var(--layout-row) - 1px),var(--ui-line-soft) 0 var(--layout-row)) 0 var(--layout-heading) local!important}
+#workspace :is(td,th) {font:12.5px/1.2 var(--county-font)!important; border-color:var(--ui-line-soft)!important; color:var(--ui-text)}
+#workspace tbody td {height:calc(var(--layout-row) - 1px)!important; max-height:none!important; background:transparent!important}
+#workspace tbody tr, .workspace tr:nth-child(even) {background:transparent!important}
+#workspace th {background:var(--ui-surface)!important; color:var(--ui-muted)!important; font-size:12px!important; font-weight:600!important; border-right:0!important; border-bottom:1px solid var(--ui-line)!important}
+#sheet tbody td:first-child:not([colspan]), #sheet .phaseRow td:first-child {background:transparent!important; color:var(--ui-faint)!important}
+#workspace .phaseRow td {background:var(--ui-surface-2)!important}
+#sheet .phaseRow button {color:var(--ui-strong)!important; font-weight:600!important}
+#sheet td button {color:var(--ui-text)!important}
+#sheet tbody tr.selected td, #sheet tbody tr.selected td:first-child {background:var(--ui-accent-soft)!important; border-color:var(--ui-accent-line)!important}
+#scale>div:first-child {background:var(--ui-surface)!important; border-color:var(--ui-line-soft)!important}
+#scale>div span {color:var(--ui-muted)!important; border-color:var(--ui-line-soft)!important; font-size:11.5px}
+#workspace .lane {background-image:repeating-linear-gradient(to right,var(--ui-line-soft) 0 1px,transparent 1px var(--step,100%))!important}
+.nonwork rect {fill:var(--ui-nonwork)!important}
+#paneDivider {background:var(--ui-line-soft)!important; flex-basis:5px!important; border-inline:1px solid var(--ui-line)}
+#paneDivider:hover, #paneDivider:focus-visible {background:var(--ui-accent)!important}
+#chart:not([data-project-color]) .bar:not(.diamond):not(.critical) {background:var(--ui-bar)!important}
+#chart:not([data-project-color]) .bar:not(.critical) i {background:var(--ui-bar-fill)!important}
+#chart .bar:not(.diamond) {top:9px!important; height:15px!important; border-radius:999px!important}
+#chart .bar i {border-radius:999px}
+#chart .bar.critical {background:var(--ui-critical)!important}
+#chart .bar.critical i {background:var(--ui-critical-fill)!important}
+#chart .bar.diamond {background:var(--ui-milestone)!important; border-radius:3px!important; top:11px!important}
+#chart .summaryBar {height:4px!important; top:15px!important; background:var(--ui-summary)!important; border-radius:2px}
+#chart .summaryBar::before, #chart .summaryBar::after {display:none}
+#links path {stroke:var(--ui-link-line)!important}
+body[data-current-mode=gantt] .bar:not(.diamond) .timelineTitle {font-size:11px!important; color:var(--ui-text)!important; top:-2px!important; margin-left:8px!important}
+.assignee, body[data-current-mode=gantt] .assignee {background:transparent!important; color:var(--ui-faint)!important}
+body[data-current-mode=gantt] .assignee {top:15px!important; margin-left:8px!important}
+#multiGantt :is(th,td) {border-color:var(--ui-line-soft)!important; color:var(--ui-text)}
+#multiGantt thead th, #multiGantt thead .owner, .combined-caption {background:var(--ui-surface-2)!important}
+#multiGantt .owner {background:var(--ui-surface)!important}
+.multi-lane {background:repeating-linear-gradient(90deg,var(--ui-line-soft) 0 1px,transparent 1px var(--tick))!important}
+
+/* Other views, side panes and dialogs */
+:is(#hub,#resourceView,#analysis,#reportView,#teamPanel,#bench,#usageView,dialog) {background:var(--ui-surface)!important; color:var(--ui-text)!important; border-color:var(--ui-line)!important}
+:is(#hub,#resourceView,#analysis,#reportView,#teamPanel,#bench,#usageView,dialog) th {background:var(--ui-surface-2)!important; color:var(--ui-muted)!important}
+:is(#hub,#resourceView,#analysis,#reportView,#teamPanel,#bench,#usageView,dialog) :is(td,th) {border-color:var(--ui-line)!important}
+dialog {border-radius:14px!important; border:1px solid var(--ui-line)!important; box-shadow:0 20px 50px rgb(15 23 42/.25)!important}
+dialog::backdrop {background:rgb(15 23 42/.35)}
+dialog :is(button,select,input,textarea) {border-radius:var(--ui-radius)}
+:is(dialog,#teamPanel,#hub) button {border:1px solid var(--ui-input-line); background:var(--ui-surface); color:var(--ui-text)}
+:is(dialog,#teamPanel,#hub) button:hover:enabled {background:var(--ui-hover)}
+:is(dialog,#teamPanel,#hub) button.primary, dialog [type=submit] {background:var(--ui-accent)!important; border-color:var(--ui-accent)!important; color:#fff!important}
+:root[data-theme=dark] :is(dialog,#teamPanel,#hub) button.primary, :root[data-theme=dark] dialog [type=submit] {background:#6366f1!important; border-color:#6366f1!important}
+#companionPane {border-top:1px solid var(--ui-line)!important; background:var(--ui-surface)}
+#companionPane summary {background:var(--ui-surface-2)!important; color:var(--ui-text)!important}
+
+/* Status bar */
+.status-strip {background:var(--ui-chrome)!important; border-top:1px solid var(--ui-line)!important; min-height:28px!important; padding:2px 16px!important}
+.status-strip::before, #planStatus, #notice {color:var(--ui-muted)!important}
+
+/* Planner */
+#countyBoard {background:var(--ui-canvas)!important; color:var(--ui-text)!important}
+.board-rail {background:var(--ui-surface)!important; border-color:var(--ui-line)!important}
+#countyBoard .board-rail button {border-radius:var(--ui-radius)!important; color:var(--ui-text)}
+#countyBoard .board-rail button[aria-current=page] {background:var(--ui-accent-soft)!important; border-left:0!important; color:var(--ui-accent-strong)!important}
+.board-rail h3 {color:var(--ui-muted)!important}
+.board-bar, .board-tools {background:var(--ui-surface)!important; border-color:var(--ui-line)!important}
+.board-lane {background:color-mix(in srgb,var(--ui-canvas) 70%,var(--ui-line))!important; border-top:0!important; border-radius:12px!important; padding:10px!important}
+:root[data-theme=dark] .board-lane {background:var(--ui-surface)!important}
+.board-lane h3 {font-size:12px!important; text-transform:uppercase; letter-spacing:.06em; color:var(--ui-muted)!important}
+.board-card {background:var(--ui-surface)!important; border:1px solid var(--ui-line)!important; border-radius:10px!important; box-shadow:var(--ui-shadow); padding:12px!important; color:var(--ui-text)}
+:root[data-theme=dark] .board-card {background:var(--ui-line-soft)!important; border-color:#273449!important}
+.board-card p {color:var(--ui-muted)!important}
+#countyBoard .board-card .card-name {color:var(--ui-accent-strong)!important; background:transparent!important}
+#countyBoard button, .board-dialog button {border-radius:var(--ui-radius)!important; border-color:var(--ui-input-line)!important; background-color:var(--ui-surface)!important; color:var(--county-link)!important}
+#countyBoard button:hover:enabled, .board-dialog button:hover:enabled {background-color:var(--ui-hover)!important}
+#countyBoard button.primary, .board-dialog button.primary {background:#4f46e5!important; border-color:#4f46e5!important; color:#fff!important}
+:root[data-theme=dark] :is(#countyBoard,.board-dialog) button.primary {background:#6366f1!important; border-color:#6366f1!important}
+.board-card progress, .board-charts meter {accent-color:var(--ui-accent)!important}
+.board-chip {background:var(--ui-surface-2)!important}
+.planner-pill {background:color-mix(in srgb,var(--tone) 12%,var(--ui-surface))!important}
+:root[data-theme=dark] .planner-pill {background:color-mix(in srgb,var(--tone) 25%,var(--ui-surface))!important; color:color-mix(in srgb,var(--tone) 45%,white)!important}
+.board-calendar {background:var(--ui-line)!important; border-color:var(--ui-line)!important}
+.board-calendar>div, .board-calendar>b {background:var(--ui-surface)!important}
+.board-charts section {border-color:var(--ui-accent)!important}
+
+/* Account, administration and sign-in pages */
+.account-page {background:var(--ui-canvas)!important; color:var(--ui-text)!important}
+.account-page header.mast {background:var(--ui-chrome)!important; color:var(--ui-strong)!important; border-bottom:1px solid var(--ui-line); min-height:52px!important}
+.account-page.auth main {background:var(--ui-surface)!important; border:1px solid var(--ui-line)!important; border-radius:16px!important; box-shadow:0 10px 30px rgb(15 23 42/.08)!important}
+.account-page :is(input:not([type=checkbox]),select,button,.btn) {border-radius:var(--ui-radius)!important}
+.account-page :is(input:not([type=checkbox]),select) {background:var(--ui-surface)!important; border-color:var(--ui-input-line)!important}
+.account-page :is(button.primary,.primary,form>button:not(.reveal)) {background:#4f46e5!important; border-color:#4f46e5!important; color:#fff!important}
+:root[data-theme=dark] .account-page :is(button.primary,.primary,form>button:not(.reveal)) {background:#6366f1!important; border-color:#6366f1!important}
+.card-brand {color:var(--ui-accent-strong)!important}
+.account-page .surface {background:var(--ui-surface)!important; border-color:var(--ui-line)!important; border-radius:12px!important}
+.account-page :is(th,td) {border-color:var(--ui-line)!important}
+.account-page th {background:var(--ui-surface-2)!important; color:var(--ui-muted)!important}
+}
+@media screen {
+.account-menu .theme-row {display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px 8px; margin-bottom:4px; border-bottom:1px solid var(--ui-line); font:13px var(--county-font); color:var(--ui-muted)}
+.account-menu .theme-choice {font:13px var(--county-font); padding:3px 6px; border:1px solid var(--ui-input-line); border-radius:6px; background:var(--ui-surface); color:var(--ui-text)}
+}
+@media screen {
+/* Dropdown arrows: every property set, since older rules reset them with the background shorthand. */
+:is(.commands,.toolbar,#scheduleContext) select {
+  appearance:none!important;
+  background-image:linear-gradient(45deg,transparent 50%,var(--ui-muted) 50%),linear-gradient(135deg,var(--ui-muted) 50%,transparent 50%)!important;
+  background-size:5px 5px,5px 5px!important; background-position:calc(100% - 13px) 55%,calc(100% - 8px) 55%!important; background-repeat:no-repeat!important}
+p, small {color:var(--ui-muted)}
+/* Project legend and the combined (All projects) chart */
+:is(#projectLegend,#plannerLegend) button {background:transparent!important; color:var(--ui-text)!important; border-radius:6px!important; border:1px solid var(--ui-line)!important}
+:is(#multiGantt,.combined-pane) td button {background:transparent!important; color:var(--ui-text)!important; border-color:transparent!important}
+#multiGantt .project-group th {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important}
+/* Tables in the other views */
+.usageTask {background:var(--ui-surface-2)!important}
+#resources button, #hub td button {color:var(--county-link)!important; background:transparent!important}
+.commands details>:not(summary), .commands details[open] button {background:var(--ui-surface)!important; color:var(--ui-text)!important}
+/* Network diagram boxes (drawn as SVG with fill attributes) */
+#hubBody rect[fill="#e2edf3"] {fill:var(--ui-accent-soft)}
+#hubBody rect[fill="#fce2d4"] {fill:#ffe4e6}
+:root[data-theme=dark] #hubBody rect[fill="#fce2d4"] {fill:#4c0519}
+:root[data-theme=dark] #hubBody svg text {fill:var(--ui-text)}
+:root[data-theme=dark] #hubBody svg path {stroke:var(--ui-link-line)}
+/* Navy surfaces stay dark in dark mode */
+:root[data-theme=dark] :is(.help-top,.badge.navy,.account-page .preview) {background:var(--ui-accent-soft)!important; color:var(--ui-accent-strong)!important}
+.help-top {background:var(--ui-chrome)!important; color:var(--ui-strong)!important; border-bottom:1px solid var(--ui-line)}
+.help-top button, .help-top a {color:var(--county-link)!important}
+}
+@media screen {
+dialog :is(footer,header,form,section,fieldset) {background-color:transparent}
+dialog footer {border-color:var(--ui-line)!important}
+}
+@media screen {
+dialog#dlg footer {background:var(--ui-surface)!important; border-top:1px solid var(--ui-line)!important}
+}
+@media screen {
+#quickAccess {background:var(--ui-chrome)!important}
+#quickAccess .width-menu, #quickAccess .ribbon-items>button {border-color:transparent!important; background:transparent!important; border-radius:10px!important}
+#quickAccess .width-menu:hover, #quickAccess .ribbon-items>button:hover:enabled {background:var(--ui-hover)!important}
+}
+@media screen {
+fieldset {border:1px solid var(--ui-line)!important; border-radius:var(--ui-radius)}
+}

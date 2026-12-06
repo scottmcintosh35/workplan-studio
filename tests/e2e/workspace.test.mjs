@@ -471,6 +471,47 @@ test('planner card discussion and staff meeting review', async () => {
   await page.context().close();
 });
 
+test('appearance: dark mode is chosen in the account menu, applies everywhere and survives a reload', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const choose = async value => {
+    await page.locator('.account-menu').evaluate(menu => { menu.open = true; });
+    await page.selectOption('.account-menu select.theme-choice', value);
+  };
+  const surface = () => page.evaluate(() => getComputedStyle(document.querySelector('header')).backgroundColor);
+  assert.equal(await theme(), 'light', 'light is the default');
+  const light = await surface();
+  await choose('dark');
+  assert.equal(await theme(), 'dark');
+  assert.notEqual(await surface(), light);
+  // Applied before the page draws, on the workspace, the help page and the account pages.
+  await page.reload();
+  assert.equal(await theme(), 'dark');
+  assert.equal(await page.inputValue('.account-menu select.theme-choice'), 'dark');
+  for (const path of ['/help.html', '/account']) {
+    await page.goto(base + path);
+    assert.equal(await theme(), 'dark', path);
+  }
+  // Match system follows the browser's color-scheme preference.
+  await page.goto(base + '/');
+  await choose('system');
+  // The browser reports the change asynchronously.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  await choose('light');
+  assert.equal(await theme(), 'light');
+  // The sign-in page reads the saved choice too (theme-init.js is served before sign-in).
+  const anonymous = await browser.newPage();
+  assert.equal((await anonymous.request.get(base + '/theme-init.js')).status(), 200);
+  await anonymous.close();
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
 test('logout asks for confirmation and ends the session', async () => {
   const page = await open();
   await signIn(page, admin);
