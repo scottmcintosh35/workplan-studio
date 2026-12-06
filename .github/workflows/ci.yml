@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Lets the owner run the checks by hand from the Actions tab (CI > Run workflow).
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
