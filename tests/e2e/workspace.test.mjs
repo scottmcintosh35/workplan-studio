@@ -523,21 +523,30 @@ test('project colors show on Gantt bars, group rows and calendar entries in ligh
   await dialog.getByRole('button', { name: 'Save' }).click();
   await dialog.waitFor({ state: 'detached' });
   const olive = 'rgb(100, 111, 34)';
-  const style = (selector, prop) => page.locator(selector).first().evaluate((e, prop) => getComputedStyle(e)[prop], prop);
+  // Views redraw after a switch, so wait for an attached element whose style settles on the expected value.
+  const expectStyle = async (selector, prop, expected, what) => {
+    const pattern = expected instanceof RegExp ? expected.source : '^' + expected.replace(/[()]/g, '\\$&') + '$';
+    const found = await page.waitForFunction(([selector, prop, pattern]) => {
+      const e = document.querySelector(selector);
+      return e?.isConnected && new RegExp(pattern).test(getComputedStyle(e)[prop]);
+    }, [selector, prop, pattern], { timeout: 5000 }).then(() => true, () => false);
+    if (!found) {
+      const actual = await page.locator(selector).first().evaluate((e, prop) => getComputedStyle(e)[prop], prop).catch(() => 'missing');
+      assert.fail(what + ': ' + selector + ' ' + prop + ' is ' + actual);
+    }
+  };
   // A tint mixed from the project color, never the theme's plain or transparent fill.
-  const tinted = (value, what) => assert.match(value, /^color\(srgb /, what + ': ' + value);
+  const tint = /^color\(srgb /;
   for (const theme of ['light', 'dark']) {
     await page.evaluate(t => { localStorage.setItem('workplan-theme', t); document.documentElement.dataset.theme = t; }, theme);
     await page.selectOption('#workspaceView', 'gantt');
     await page.selectOption('#scheduleScope', 'all');
-    await page.locator('#multiGantt .multi-bar:not(.milestone)').first().waitFor();
-    tinted(await style('#multiGantt .multi-bar:not(.milestone)', 'backgroundColor'), theme + ' Gantt bar');
-    tinted(await style('#multiGantt .project-band td', 'backgroundColor'), theme + ' Gantt group row');
-    assert.equal(await style('#multiGantt .project-group .project-heading', 'borderLeftColor'), olive);
+    await expectStyle('#multiGantt .multi-bar:not(.milestone)', 'backgroundColor', tint, theme + ' Gantt bar');
+    await expectStyle('#multiGantt .project-band td', 'backgroundColor', tint, theme + ' Gantt group row');
+    await expectStyle('#multiGantt .project-group .project-heading', 'borderLeftColor', olive, theme + ' Gantt group stripe');
     await page.selectOption('#workspaceView', 'calendar');
-    await page.locator('.calGrid button.project-event').first().waitFor();
-    assert.equal(await style('.calGrid button.project-event', 'borderLeftColor'), olive, theme + ' calendar entry');
-    tinted(await style('.calGrid button.project-event', 'backgroundColor'), theme + ' calendar entry');
+    await expectStyle('.calGrid button.project-event', 'borderLeftColor', olive, theme + ' calendar stripe');
+    await expectStyle('.calGrid button.project-event', 'backgroundColor', tint, theme + ' calendar entry');
   }
   await page.selectOption('#scheduleScope', 'selected');
   // Planner Schedule: the entry's stripe is its project's color.
