@@ -385,6 +385,75 @@ test('activity: discussion, attachments, time approval, live refresh and undo', 
   await viewer.context().close();
 });
 
+test('planner card discussion and staff meeting review', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+
+  // Comments, web links and files on a Planner card.
+  await page.click('#boardTab');
+  await page.locator('[data-card]', { hasText: 'Order compost' }).locator('button').first().click();
+  await page.getByText('Comments and attachments').waitFor();
+  const tools = page.locator('section').filter({ has: page.locator('[data-kind=comment]') }).last();
+  const text = tools.locator('input:not([type=file])');
+  const posted = async kind => {
+    const done = page.waitForResponse(r => r.url().includes('/planner.aspx?op=thread') && r.request().method() === 'POST');
+    await tools.locator(`[data-kind=${kind}]`).click();
+    return (await done).status();
+  };
+  await text.fill('Bags are in the shed');
+  assert.equal(await posted('comment'), 200);
+  await text.fill('https://example.com/compost');
+  assert.equal(await posted('link'), 200);
+  // Links are rendered as clickable hrefs, so anything but http(s) is refused.
+  await text.fill('javascript:alert(1)');
+  assert.equal(await posted('link'), 400);
+  assert.match(await tools.locator('p').textContent(), /http:\/\/ or https:\/\//);
+  await tools.locator('[type=file]').setInputFiles({ name: 'receipt.html', mimeType: 'text/html', buffer: Buffer.from('<script>alert(2)</script>') });
+  assert.equal(await posted('file'), 200);
+  const entries = page.locator('[aria-live=polite] article');
+  await entries.nth(2).waitFor();
+  assert.deepEqual((await entries.allTextContents()).map(t => t.replace(/^.*?(AM|PM)/, '')), ['Bags are in the shed', 'https://example.com/compost', 'receipt.html']);
+  const file = await page.request.get(new URL(await page.locator('[aria-live=polite] a', { hasText: 'receipt.html' }).getAttribute('href'), base + '/').href);
+  assert.equal(file.headers()['content-type'], 'application/octet-stream');
+  assert.match(file.headers()['content-disposition'], /^attachment;.*receipt\.html/);
+  assert.equal(await file.text(), '<script>alert(2)</script>');
+  assert.equal((await page.request.get(base + '/planner.aspx?op=thread&task=00000000-0000-0000-0000-000000000001')).status(), 404);
+  await page.keyboard.press('Escape');
+
+  // Staff meeting for a project group: first review, then the changes since that review.
+  const { projects } = await (await page.request.get(base + '/data.aspx')).json();
+  const garden = projects.find(p => p.name === 'E2E Garden');
+  const group = await page.request.post(base + '/schedule-view.aspx', { headers: { 'X-Meridian': 'schedule' }, form: { gantt: 'custom', ganttProjects: JSON.stringify([garden.key]), groupName: 'Garden crew' } });
+  assert.equal(group.status(), 200);
+  await page.goto(base + '/');
+  await dismissTour(page);
+  await page.selectOption('#workspaceView', 'gantt');
+  const meeting = page.locator('#staffMeeting');
+  const openMeeting = async () => {
+    await page.click('#meetingOpen');
+    await page.waitForFunction(() => document.querySelector('#staffMeeting [data-action=review]')?.disabled === false);
+  };
+  await openMeeting();
+  assert.match(await meeting.locator('article').textContent(), /This is your first review/);
+  await meeting.locator('[data-action=review]').click();
+  await assert.doesNotReject(meeting.getByText('Review saved to your account.').waitFor());
+  assert.match(await meeting.locator('article').textContent(), /No task changes since your review/);
+  await meeting.locator('[data-action=close]').click();
+
+  await addTask(page, 'E2E Garden', 'Spread mulch', 200);
+  await page.selectOption('#workspaceView', 'gantt');
+  await openMeeting();
+  assert.match(await meeting.locator('article').textContent(), /Spread mulch — Added to this group schedule\./);
+  // Another account's group, or a stale review, is refused.
+  const stale = await page.request.post(base + '/meeting.aspx', { headers: { 'X-Meridian': 'meeting' }, form: { owner: '', name: 'Garden crew', workspace: '00000000-0000-0000-0000-000000000000', snapshot: '[]', expected: '', groupRevision: '0000000000000000' } });
+  assert.equal(stale.status(), 409);
+  assert.equal((await page.request.get(base + '/meeting.aspx?owner=someone-else&name=Garden%20crew&workspace=00000000-0000-0000-0000-000000000000')).status(), 403);
+  // The refused javascript: link above is expected; the browser logs that 400 to the console.
+  assert.deepEqual(page.problems.filter(p => !p.includes('status of 400')), []);
+  await page.context().close();
+});
+
 test('logout asks for confirmation and ends the session', async () => {
   const page = await open();
   await signIn(page, admin);
