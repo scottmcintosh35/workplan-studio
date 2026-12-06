@@ -512,6 +512,61 @@ test('appearance: dark mode is chosen in the account menu, applies everywhere an
   await page.context().close();
 });
 
+test('project colors show on Gantt bars, group rows and calendar entries in light and dark', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+  await selectProject(page, 'E2E Garden');
+  await page.click('#pickProjectColor', { force: true });
+  const dialog = page.locator('dialog[open]');
+  await dialog.locator('input[type=color]').fill('#646f22');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  const olive = 'rgb(100, 111, 34)';
+  // Views redraw after a switch, so wait for an attached element whose style settles on the expected value.
+  const expectStyle = async (selector, prop, expected, what) => {
+    const pattern = expected instanceof RegExp ? expected.source : '^' + expected.replace(/[()]/g, '\\$&') + '$';
+    const found = await page.waitForFunction(([selector, prop, pattern]) => {
+      const e = document.querySelector(selector);
+      return e?.isConnected && new RegExp(pattern).test(getComputedStyle(e)[prop]);
+    }, [selector, prop, pattern], { timeout: 5000 }).then(() => true, () => false);
+    if (!found) {
+      const actual = await page.locator(selector).first().evaluate((e, prop) => getComputedStyle(e)[prop], prop).catch(() => 'missing');
+      assert.fail(what + ': ' + selector + ' ' + prop + ' is ' + actual);
+    }
+  };
+  // A tint mixed from the project color, never the theme's plain or transparent fill.
+  const tint = /^color\(srgb /;
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(t => { localStorage.setItem('workplan-theme', t); document.documentElement.dataset.theme = t; }, theme);
+    await page.selectOption('#workspaceView', 'gantt');
+    await page.selectOption('#scheduleScope', 'all');
+    await expectStyle('#multiGantt .multi-bar:not(.milestone)', 'backgroundColor', tint, theme + ' Gantt bar');
+    await expectStyle('#multiGantt .project-band td', 'backgroundColor', tint, theme + ' Gantt group row');
+    await expectStyle('#multiGantt .project-group .project-heading', 'borderLeftColor', olive, theme + ' Gantt group stripe');
+    await page.selectOption('#workspaceView', 'calendar');
+    await expectStyle('.calGrid button.project-event', 'borderLeftColor', olive, theme + ' calendar stripe');
+    await expectStyle('.calGrid button.project-event', 'backgroundColor', tint, theme + ' calendar entry');
+  }
+  await page.selectOption('#scheduleScope', 'selected');
+  // Planner Schedule: the entry's stripe is its project's color.
+  await page.goto(base + '/?planner#planner');
+  await page.locator('.board-rail button', { hasText: 'Schedule' }).first().click();
+  const entry = page.locator('#countyBoard .calendar-entry').first();
+  await entry.waitFor();
+  assert.ok(await entry.evaluate(e => {
+    const probe = document.createElement('i');
+    probe.style.color = getComputedStyle(e).getPropertyValue('--project-color');
+    document.body.append(probe);
+    const same = getComputedStyle(probe).color === getComputedStyle(e).borderLeftColor;
+    probe.remove();
+    return same;
+  }), 'the Planner calendar entry keeps its project color');
+  await page.evaluate(() => localStorage.setItem('workplan-theme', 'light'));
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
 test('logout asks for confirmation and ends the session', async () => {
   const page = await open();
   await signIn(page, admin);

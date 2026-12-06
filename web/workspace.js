@@ -2090,8 +2090,8 @@ function splitOverview(host,timeWidth,axisStart,span){
  const bars=timeline.createTBody();
  for(const row of table.tBodies[0].rows){
    const lane=bars.insertRow(),task=row.querySelector('[data-inspect]');
+   lane.style.setProperty('--project-color',row.style.getPropertyValue('--project-color'));
    if(task){
-     lane.style.setProperty('--project-color',row.style.getPropertyValue('--project-color'));
      lane.append(row.lastElementChild);
      for(const r of [row,lane]){
        r.dataset.taskRow=task.dataset.inspect;r.dataset.plan=task.dataset.owner;
