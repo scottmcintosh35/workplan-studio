@@ -186,18 +186,48 @@ test('content security policy blocks inline scripts, and pages and Excel export 
   await page.click('#xlsxSave');
   assert.match((await download).suggestedFilename(), /\.xlsx$/);
 
-  // Other pages carry the same policy and must not trip it.
-  const notPorted = [];
-  page.on('response', r => { if (r.status() === 501) notPorted.push(new URL(r.url()).pathname); });
+  // Other pages carry the same policy and must not trip it, and none of their requests may fail.
+  const failed = [];
+  page.on('response', r => { if (r.status() >= 400) failed.push(r.status() + ' ' + new URL(r.url()).pathname); });
   for (const path of ['/admin/users', '/admin/audit', '/admin/settings', '/account', '/help.html']) {
     await page.goto(base + path);
     await page.waitForLoadState('load');
     await page.waitForTimeout(300);
   }
-  // Help ratings call an endpoint the Linux host has not ported yet (HTTP 501); that request is
-  // known and logged by the browser. Anything else, including a CSP violation, fails the test.
-  assert.deepEqual([...new Set(notPorted)], ['/help-feedback.aspx']);
-  page.problems = page.problems.filter(p => !p.includes('status of 501'));
+  assert.deepEqual(failed, []);
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+});
+
+test('help ratings are saved per account and only administrators see the totals', async () => {
+  const viewer = await open();
+  await signIn(viewer, { username: 'e2eviewer', password: 'e2e-viewer-password' });
+  await viewer.goto(base + '/help.html#tasks');
+  const yes = viewer.locator('.help-vote[data-h-action="yes"]');
+  await yes.waitFor();
+  const saved = viewer.waitForResponse(r => r.url().includes('/help-feedback.aspx') && r.request().method() === 'POST');
+  await yes.click();
+  assert.equal((await saved).status(), 200);
+  await assert.doesNotReject(viewer.getByText('Your rating was saved.').waitFor());
+  await viewer.reload();
+  await viewer.waitForFunction(() => document.querySelector('.help-vote[data-h-action="yes"]')?.getAttribute('aria-pressed') === 'true');
+  // Not an administrator: no review button, and the totals are refused.
+  assert.equal(await viewer.locator('[data-h-action="ratings"]').count(), 0);
+  assert.equal((await viewer.request.get(base + '/help-feedback.aspx?op=summary')).status(), 403);
+  // Bad input is refused rather than stored.
+  const bad = await viewer.request.post(base + '/help-feedback.aspx?op=rating&topic=tasks', { headers: { 'X-Meridian': 'help' }, form: { vote: 'maybe' } });
+  assert.equal(bad.status(), 400);
+  assert.equal((await viewer.request.get(base + '/help-feedback.aspx?op=rating&topic=' + 'x'.repeat(91))).status(), 400);
+  assert.deepEqual(viewer.problems, []);
+  await viewer.context().close();
+
+  const page = await open();
+  await signIn(page, admin);
+  await page.goto(base + '/help.html#tasks');
+  await page.locator('[data-h-action="ratings"]').click();
+  const row = page.locator('#helpAdmin tbody tr', { hasText: 'Add and edit tasks' });
+  await row.waitFor();
+  assert.deepEqual(await row.locator('td').allTextContents(), ['Add and edit tasks', '1', '0']);
   assert.deepEqual(page.problems, []);
   await page.context().close();
 });
