@@ -4,7 +4,7 @@ x-runtime: &runtime
   image: mcr.microsoft.com/dotnet/aspnet:10.0-noble
   platform: linux/amd64
   user: app
-  working_dir: /release/v0.2.4
+  working_dir: /release/v0.2.5
   volumes:
     - release-files:/release:ro
 
@@ -23,13 +23,13 @@ services:
     entrypoint: ["/bin/bash", "-euc"]
     command:
       - |
-        if test -f /release/v0.2.4/Foundation.dll; then exit 0; fi
+        if test -f /release/v0.2.5/Foundation.dll; then exit 0; fi
         apt-get update -qq
         apt-get install -y --no-install-recommends git python3 libargon2-1
         cd "$$(mktemp -d)"
-        git clone --depth 1 --branch v0.2.4 https://github.com/scottmcintosh35/workplan-studio.git src
+        git clone --depth 1 --branch v0.2.5 https://github.com/scottmcintosh35/workplan-studio.git src
         cd src
-        test "$$(git rev-parse HEAD)" = 242cb1e1a045c5a7c05da7550bbc8c59e3f4b9a6
+        test "$$(git rev-parse HEAD)" = b4a3a538b74901fe87e18e14383f3f48e6141839
         python3 tools/excel.py
         dotnet restore app --locked-mode
         stage=$$(mktemp -d /release/build.XXXXXX)
@@ -38,7 +38,7 @@ services:
         cp -r LICENSE THIRD-PARTY-NOTICES.md notices "$$stage/"
         cp /usr/share/doc/libargon2-1/copyright "$$stage/notices/argon2-copyright"
         chmod 755 "$$stage"
-        mv -T "$$stage" /release/v0.2.4
+        mv -T "$$stage" /release/v0.2.5
 
   sql:
     image: mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
