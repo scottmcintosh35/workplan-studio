@@ -181,6 +181,8 @@ static partial class LocalAccounts
                     role = edit ? actor.Role : "Reader"
                 });
             }
+            if (op is "thread" or "download")
+                return await BoardThread(c, db, actor, op, post);
             if (op != "plans")
                 return Error(501, "This Planner operation has not been ported.");
         }
