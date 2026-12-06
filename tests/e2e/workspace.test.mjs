@@ -302,6 +302,89 @@ test('concurrent edits: different projects merge, the same project asks to redo'
   }
 });
 
+test('activity: discussion, attachments, time approval, live refresh and undo', async () => {
+  const page = await open();
+  await signIn(page, admin);
+  await dismissTour(page);
+  await selectProject(page, 'E2E Garden');
+  await page.selectOption('#workspaceView', 'activity');
+  await assert.doesNotReject(page.locator('#changeList tbody tr').first().waitFor());
+
+  // Discussion with an attachment. Uploaded files are always served as downloads.
+  await page.fill('#teamText', 'Soil delivered');
+  await page.setInputFiles('#teamFile', { name: 'delivery.html', mimeType: 'text/html', buffer: Buffer.from('<script>alert(1)</script>') });
+  await page.click('#postTeam');
+  const link = page.locator('#teamEntries a', { hasText: 'delivery.html' });
+  await link.waitFor();
+  assert.match(await page.locator('#teamEntries').textContent(), /Soil delivered/);
+  const file = await page.request.get(new URL(await link.getAttribute('href'), base + '/').href);
+  assert.equal(file.headers()['content-type'], 'application/octet-stream');
+  assert.match(file.headers()['content-disposition'], /^attachment;.*delivery\.html/);
+  assert.equal(await file.text(), '<script>alert(1)</script>');
+
+  // Time submitted for review, approved, and written into the project.
+  await page.fill('#submissionHours', '2.5');
+  await page.fill('#timeNote', 'Raking');
+  await page.click('#submitHours');
+  await assert.doesNotReject(page.getByText('Time submitted for review.').waitFor());
+  await page.locator('#hoursTable button', { hasText: 'Approve' }).first().click();
+  await assert.doesNotReject(page.locator('#hoursTable tbody tr', { hasText: 'Approved' }).waitFor());
+  let workspace = await (await page.request.get(base + '/data.aspx')).json();
+  const garden = workspace.projects.find(p => p.name === 'E2E Garden');
+  assert.deepEqual(garden.time.map(t => [t.person, t.hours, t.note, t.approvedBy]), [[admin.username, 2.5, 'Raking', admin.username]]);
+  // Reviewing the same entry again, or submitting against an old revision, is refused as a conflict.
+  const decideAgain = await page.request.post(base + '/team.aspx?op=decide', { headers: { 'X-Meridian': 'team' }, form: { id: '1', decision: 'approve', rate: '0' } });
+  assert.equal(decideAgain.status(), 409);
+  const stale = await page.request.post(base + '/team.aspx?op=submit', {
+    headers: { 'X-Meridian': 'team', 'X-Revision': '00000000-0000-0000-0000-000000000000' },
+    form: { project: String(workspace.projects.indexOf(garden) + 1), task: '0', date: '2026-01-05', hours: '1', note: '' },
+  });
+  assert.equal(stale.status(), 409);
+
+  // Live refresh: another session's save reaches this page without a reload.
+  const other = await open();
+  await signIn(other, admin);
+  await dismissTour(other);
+  await addTask(other, 'E2E Garden', 'Water seedlings', 200);
+  await other.context().close();
+  await page.selectOption('#workspaceView', 'sheet');
+  await assert.doesNotReject(page.waitForFunction(() => document.getElementById('notice').textContent.includes('Updated with a new workspace save'), null, { timeout: 45000 }));
+  await assert.doesNotReject(page.locator('tr:visible', { hasText: 'Water seedlings' }).first().waitFor());
+
+  // Undo the latest save (the other session's) for everyone.
+  await page.selectOption('#workspaceView', 'activity');
+  await page.locator('#changeList tbody tr').first().waitFor();
+  const undone = page.waitForResponse(r => r.url().includes('/team.aspx?op=undo'));
+  await page.click('#undoSave');
+  assert.equal((await undone).status(), 200);
+  workspace = await (await page.request.get(base + '/data.aspx')).json();
+  assert.equal(workspace.projects.find(p => p.name === 'E2E Garden').tasks.some(t => t.name === 'Water seedlings'), false);
+
+  // The feed reports times in UTC, and watch reports the current revision.
+  const feed = await (await page.request.get(base + '/team.aspx?op=feed&project=' + encodeURIComponent(garden.key) + '&task=')).json();
+  assert.match(feed.changes[0].ChangedUtc, /Z$/);
+  const [state] = await (await page.request.get(base + '/team.aspx?op=watch')).json();
+  assert.equal(state.Revision, workspace.revision);
+  assert.deepEqual(page.problems, []);
+  await page.context().close();
+
+  // A viewer can read the activity but cannot post, submit time, review or undo.
+  const viewer = await open();
+  await signIn(viewer, { username: 'e2eviewer', password: 'e2e-viewer-password' });
+  const seen = await (await viewer.request.get(base + '/team.aspx?op=feed&project=' + encodeURIComponent(garden.key) + '&task=')).json();
+  assert.deepEqual([seen.post, seen.undo, seen.admin], [false, false, false]);
+  assert.ok(seen.entries.some(e => e.Message === 'Soil delivered'));
+  assert.equal((await (await viewer.request.get(base + '/team.aspx?op=hours')).json()).review, false);
+  const refused = async (op, form, revision = workspace.revision) =>
+    (await viewer.request.post(base + '/team.aspx?op=' + op + '&project=' + encodeURIComponent(garden.key) + '&task=',
+      { headers: { 'X-Meridian': 'team', 'X-Revision': revision }, form })).status();
+  assert.equal(await refused('post', { message: 'hi' }), 403);
+  assert.equal(await refused('submit', { project: '1', task: '0', date: '2026-01-05', hours: '1', note: '' }), 403);
+  assert.equal(await refused('decide', { id: '1', decision: 'reject', rate: '0' }), 403);
+  assert.equal(await refused('undo', {}), 403);
+  await viewer.context().close();
+});
+
 test('logout asks for confirmation and ends the session', async () => {
   const page = await open();
   await signIn(page, admin);

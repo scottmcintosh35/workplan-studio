@@ -147,6 +147,8 @@ static partial class LocalAccounts
                     response = Error(404, "Use Account > Users.");
                 else if (path == "/schedule-view.aspx")
                     response = actor.Can("projects.view") ? await ScheduleView(c, db, actor, post) : Results.StatusCode(403);
+                else if (path == "/team.aspx")
+                    response = await Team(c, db, actor, post);
                 else if (path == "/help-feedback.aspx")
                     response = await HelpFeedback(c, db, actor, post);
                 else if (path.EndsWith(".aspx", StringComparison.OrdinalIgnoreCase))
@@ -195,6 +197,17 @@ static partial class LocalAccounts
             }
             catch (AntiforgeryValidationException) { await Error(400, "Reload the form and try again.").ExecuteAsync(c); }
             catch (BadHttpRequestException ex) when (!c.Response.HasStarted) { c.Response.StatusCode = ex.StatusCode; }
+            catch (SqlException ex) when (path == "/team.aspx")
+            {
+                // Errors raised by the Collaboration procedures: unknown or archived project or task,
+                // a time entry already reviewed, or a project or task that changed meanwhile.
+                c.Response.StatusCode = ex.Number switch
+                {
+                    50001 or 50002 => 400,
+                    50003 or 50004 or 50005 => 409,
+                    _ => 503
+                };
+            }
             catch (SqlException ex) when (path == "/schedule-view.aspx")
             {
                 c.Response.StatusCode = ex.Number switch
