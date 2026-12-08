@@ -6,6 +6,8 @@ Workplan Studio is a self-hosted scheduling and team task-board workspace. The s
 
 Copyright (c) 2026 Scott McIntosh. Workplan Studio’s original code and documentation are available under the [MIT License](LICENSE). For dependencies and their separate terms, see the [third-party notices](THIRD-PARTY-NOTICES.md).
 
+**Windows Server edition:** an IIS + SQL Server Express version with the same workspace, username and password sign-in and a one-command PowerShell installer is in [windows/](windows/README.md). Download it from the Releases page (`WorkplanStudio-Windows-*.zip`).
+
 **Linux feature scope:** the host implements workspace read/write, local accounts, account-specific schedule preferences, Planner plans and settings, and native project archives. Some commands inherited from the scheduler still depend on services exclusive to its previous host and can return HTTP 501, including Microsoft Project conversion. The Activity panel (live refresh, discussion and attachments, save history with undo, and timesheet approval), Planner card comments, links and files, staff meeting reviews and Help Center article ratings are supported. Project groups are not shared between local accounts. This package does not include an MPP converter or a directory-authentication service.
 
 ## Install with Portainer on a LAN

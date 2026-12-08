@@ -1,0 +1,36 @@
+.account-page{--s:var(--county-gap);--edge:var(--layout-border);margin:0;background:var(--county-fog);color:var(--county-ink);font:15px/1.45 var(--county-font);min-height:100vh}
+.account-page *{box-sizing:border-box}
+.account-page header.mast,.account-page .preview{display:flex;align-items:center;gap:12px;background:var(--county-navy);color:var(--county-paper);padding:8px 24px;min-height:38px;font-weight:600}
+.app-mark{width:24px;display:inline-grid;gap:3px;vertical-align:middle}
+.app-mark i{height:3px;background:currentColor;width:13px}
+.app-mark i:nth-child(2){margin-left:5px}.app-mark i:nth-child(3){margin-left:10px}
+.account-page main{width:min(1200px,calc(100% - 48px));margin:32px auto}
+.account-page.auth{display:grid;grid-template-rows:auto 1fr}
+.account-page.auth main{align-self:center;width:min(400px,calc(100% - 32px));background:var(--county-paper);border:1px solid var(--edge);border-radius:8px;padding:32px;box-shadow:0 4px 20px color-mix(in srgb,var(--county-navy) 10%,transparent)}
+.account-page h1{margin:16px 0;font-size:26px;letter-spacing:-.02em}.account-page h2{font-size:19px;margin:24px 0 8px}
+.card-brand{display:flex;gap:16px;color:var(--county-navy);align-items:center}.card-brand strong{display:block;font-size:19px}.account-page small{display:block;color:var(--county-muted);font-size:13px}
+.account-page label{display:block;font-weight:600;margin-bottom:4px}.field{margin:8px 0 16px}
+.account-page :is(input:not([type=checkbox]),select){font:inherit;color:inherit;border:1px solid var(--county-line);border-radius:4px;padding:8px 10px;min-height:40px;width:100%;background:var(--county-paper)}
+.account-page :is(button,.btn){display:inline-flex;align-items:center;justify-content:center;font:600 14px var(--county-font);border:1px solid var(--county-line);padding:9px 16px;min-height:40px;border-radius:4px;background:var(--county-paper);color:var(--county-link);cursor:pointer;text-decoration:none}
+.account-page :is(button.primary,.primary,form>button:not(.reveal)){color:var(--county-paper);background:var(--county-navy);border-color:var(--county-navy)}
+.account-page button:hover,.account-page a.btn:hover{filter:brightness(.9)}.account-page button:disabled{opacity:.55;cursor:default}
+.account-page :focus-visible,.account-menu :focus-visible{outline:3px solid var(--county-blue);outline-offset:2px}
+.input-wrap{position:relative}.account-page .input-wrap:has(.reveal) input{padding-right:64px}.account-page .reveal{position:absolute;right:3px;top:3px;min-height:34px;border:0;color:var(--county-link);padding:4px 8px}
+.auth form>button{width:100%}.auth footer,.form-footer{margin-top:24px;padding-top:16px;border-top:1px solid var(--edge)}.auth footer{text-align:center;color:var(--county-muted)}
+.login-alert{min-height:4.2em;font-size:13px}.login-alert:not(:empty),.error,.success{padding:8px 12px;border-left:3px solid var(--county-red);background:color-mix(in srgb,var(--county-red) 8%,var(--county-paper))}
+.success{border-color:var(--county-green);background:color-mix(in srgb,var(--county-green) 8%,var(--county-paper))}
+.account-page nav{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--edge)}.account-page a{color:var(--county-link)}.account-page nav a{padding:8px 12px;text-decoration:none}.account-page nav [aria-current]{font-weight:650;border-bottom:3px solid var(--county-blue)}
+.surface{background:var(--county-paper);padding:24px;border-radius:6px;border:1px solid var(--edge);margin:16px 0}
+.table-tools{text-align:right}.scroll{overflow-x:auto}.account-page table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}.account-page td,.account-page th{padding:10px 8px;border-bottom:1px solid var(--edge)}.account-page thead{background:var(--county-fog)}.account-page tbody tr:hover{background:color-mix(in srgb,var(--county-selected) 45%,var(--county-paper))}
+.actions a{display:inline-block;margin:3px 8px 3px 0}.badge,.role-badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;font-weight:600;white-space:nowrap}.badge.neutral{background:var(--county-fog)}.badge.info{background:var(--county-selected);color:var(--county-navy)}.badge.navy{background:var(--county-navy);color:var(--county-paper)}.badge.good{color:var(--county-green);background:color-mix(in srgb,var(--county-green) 9%,var(--county-paper))}.badge.danger,.danger-link,.delete summary{color:var(--county-red)}
+.form-grid,.perm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}.form-grid .field{margin:0}.form-grid{margin-bottom:24px}.account-page .switch,.account-page label.permission{display:flex;align-items:center;gap:8px}.switch input{width:18px;height:18px;accent-color:var(--county-navy)}.switch small,.permission small{font-weight:400}
+.account-page fieldset{border:1px solid var(--edge);border-radius:4px;min-width:0;padding:12px}.account-page legend{font-weight:650}.permission{justify-content:space-between;margin-top:8px}.account-page .permission select{width:100px;min-height:32px;font-size:14px}.form-footer{display:flex;gap:8px}.delete button{background:var(--county-red)!important;color:var(--county-paper)!important}
+.account-page .preview{margin:8px 0 16px}.account-page #audit-filter{max-width:400px;margin-bottom:16px}
+body header:has(.account-menu){overflow:visible;z-index:20}header:has(.account-menu) :is(#who,#logout){display:none!important}
+header:has(.account-menu) #saveNative,.account-menu summary{border:1px solid color-mix(in srgb,currentColor 55%,transparent);border-radius:4px;background:transparent;color:var(--county-paper);padding:3px 8px;min-height:26px;box-sizing:border-box;font:13px/18px var(--county-font)}
+.account-menu{position:relative;flex:none}.account-menu summary{cursor:pointer;list-style:none}.account-menu .role-badge{color:var(--county-navy);background:var(--county-selected);margin:0 4px}.account-menu section{position:absolute;z-index:999;inset:100% 0 auto auto;width:160px;background:var(--county-paper);border:1px solid var(--county-line);padding:4px}.account-menu a,.account-menu button{display:block;width:100%;text-align:left;color:var(--county-ink);background:none;font:14px var(--county-font);border:0;padding:8px;text-decoration:none}.account-menu a:hover,.account-menu button:hover{background:var(--county-fog)}
+@media(max-width:720px){.account-page main{width:calc(100% - 24px)}.form-grid,.perm-grid{grid-template-columns:1fr}.surface{padding:16px}.account-menu .role-badge{display:none}}
+@media print{.account-menu{display:none!important}}
+.role-help{margin:0 0 16px;padding-left:20px;font-size:13px;color:var(--county-muted)}.role-help li{margin:2px 0}
+.temp-password{font:600 15px Consolas,monospace;padding:2px 6px;background:var(--county-paper);border:1px solid var(--county-line);border-radius:4px;user-select:all}
+.account-page .switch{font-weight:600;margin-top:28px}.account-page section.surface>form>button{margin-top:4px}
