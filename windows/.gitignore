@@ -1,3 +1,5 @@
 dist/
 site/App_Data/*
 
+setup/payload.zip
+setup/*.syso
