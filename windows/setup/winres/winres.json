@@ -1,0 +1,45 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": { "0000": "../assets/workplan-studio.ico" }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": { "name": "WorkplanStudio.Setup", "version": "1.0.0.0" },
+        "description": "Workplan Studio Setup",
+        "minimum-os": "win7",
+        "execution-level": "requireAdministrator",
+        "ui-access": false,
+        "auto-elevate": false,
+        "dpi-awareness": "system",
+        "disable-theming": false,
+        "disable-window-filtering": false,
+        "high-resolution-scrolling-aware": false,
+        "ultra-high-resolution-scrolling-aware": false,
+        "long-path-aware": true,
+        "printer-driver-isolation": false,
+        "gdi-scaling": false,
+        "segment-heap": false,
+        "use-common-controls-v6": true
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": { "file_version": "1.0.0.0", "product_version": "1.0.0.0" },
+        "info": {
+          "0409": {
+            "CompanyName": "Scott McIntosh",
+            "FileDescription": "Workplan Studio Setup",
+            "FileVersion": "1.0.0",
+            "InternalName": "WorkplanStudio-Setup",
+            "LegalCopyright": "Copyright (c) 2026 Scott McIntosh. MIT License.",
+            "ProductName": "Workplan Studio",
+            "ProductVersion": "1.0.0"
+          }
+        }
+      }
+    }
+  }
+}

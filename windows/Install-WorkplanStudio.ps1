@@ -33,6 +33,7 @@ param(
     [ValidateRange(1, 65535)][int]$HttpPort = 80,
     # Skip the site that sends http:// visitors to https://.
     [switch]$NoHttpRedirect,
+    [switch]$LoopbackOnly,
     # Thumbprint of a certificate already in Cert:\LocalMachine\My. Without it a 5-year self-signed certificate is created.
     [string]$CertificateThumbprint,
     [string]$SqlInstance = '.\SQLEXPRESS',
@@ -88,14 +89,14 @@ if ($os.ProductType -ne 1) {
     $features = 'Web-Server', 'Web-Default-Doc', 'Web-Static-Content', 'Web-Http-Errors', 'Web-Http-Redirect', 'Web-Http-Logging',
         'Web-Stat-Compression', 'Web-Filtering', 'Web-Net-Ext45', 'Web-Asp-Net45', 'Web-ISAPI-Ext', 'Web-ISAPI-Filter', 'Web-Mgmt-Console'
     $result = Install-WindowsFeature -Name $features
-    if ($result.RestartNeeded -eq 'Yes') { Warn 'Windows needs a restart to finish turning on IIS. Restart, then run this script again.'; return }
+    if ($result.RestartNeeded -eq 'Yes') { throw 'RESTART_REQUIRED: Windows needs a restart to finish turning on IIS. Restart, then run Setup again.' }
 } else {
     $features = 'IIS-WebServerRole', 'IIS-WebServer', 'IIS-CommonHttpFeatures', 'IIS-DefaultDocument', 'IIS-StaticContent', 'IIS-HttpErrors',
         'IIS-HttpRedirect', 'IIS-HealthAndDiagnostics', 'IIS-HttpLogging', 'IIS-Performance', 'IIS-HttpCompressionStatic', 'IIS-Security',
         'IIS-RequestFiltering', 'IIS-ApplicationDevelopment', 'NetFx4Extended-ASPNET45', 'IIS-NetFxExtensibility45', 'IIS-ISAPIExtensions',
         'IIS-ISAPIFilter', 'IIS-ASPNET45', 'IIS-WebServerManagementTools', 'IIS-ManagementConsole'
     $result = Enable-WindowsOptionalFeature -Online -FeatureName $features -All -NoRestart
-    if ($result.RestartNeeded) { Warn 'Windows needs a restart to finish turning on IIS. Restart, then run this script again.'; return }
+    if ($result.RestartNeeded) { throw 'RESTART_REQUIRED: Windows needs a restart to finish turning on IIS. Restart, then run Setup again.' }
 }
 Import-Module WebAdministration
 # The app pool's virtual account (IIS APPPOOL\<name>) must exist before SQL Server can grant it access.
@@ -232,6 +233,12 @@ if (Test-Path -LiteralPath $existingConfig) {
 }
 if (Get-WebAppPoolState -Name $SiteName -ErrorAction SilentlyContinue) { Stop-WebAppPool -Name $SiteName -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Force -Path $InstallPath, $siteDir, (Join-Path $InstallPath 'tools'), (Join-Path $InstallPath 'docs'), $BackupFolder | Out-Null
+# Permit the local SQL Server service to write database backups into the chosen folder.
+$localService = if ($SqlInstance -match '^(\.|\(local\)|localhost|127\.0\.0\.1)\\([A-Za-z0-9_]+)$') { 'MSSQL$' + $Matches[2] } elseif ($SqlInstance -match '^(\.|\(local\)|localhost|127\.0\.0\.1)$') { 'MSSQLSERVER' }
+if ($localService -and (Get-Service -Name $localService -ErrorAction SilentlyContinue)) {
+    & icacls.exe $BackupFolder /grant "NT SERVICE\${localService}:(OI)(CI)M" /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Could not grant the SQL Server service access to the backup folder.' }
+}
 $null = robocopy (Join-Path $package 'site') $siteDir /MIR /XD App_Data /NFL /NDL /NJH /NJS /NP /R:2 /W:2
 if ($LASTEXITCODE -ge 8) { throw "Copying the site failed (robocopy exit code $LASTEXITCODE)." }
 $null = robocopy (Join-Path $package 'tools') (Join-Path $InstallPath 'tools') /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:2
@@ -291,10 +298,11 @@ Set-ItemProperty "IIS:\AppPools\$SiteName" -Name processModel.identityType -Valu
 Set-ItemProperty "IIS:\AppPools\$SiteName" -Name processModel.loadUserProfile -Value $true
 
 $hostHeader = if ($HostName -match '\.') { $HostName } else { '' }
+$bindIP = if ($LoopbackOnly) { '127.0.0.1' } else { '*' }
 if (-not (Test-Path "IIS:\Sites\$SiteName")) {
-    $clash = Get-WebBinding -Protocol https | Where-Object { $_.bindingInformation -eq "*:${HttpsPort}:$hostHeader" }
+    $clash = Get-WebBinding -Protocol https | Where-Object { $_.bindingInformation -eq "${bindIP}:${HttpsPort}:$hostHeader" }
     if ($clash) { throw "Another IIS site already uses https port $HttpsPort for '$hostHeader'. Choose another -HttpsPort or -HostName." }
-    New-Website -Name $SiteName -PhysicalPath $siteDir -ApplicationPool $SiteName -Port $HttpsPort -Ssl -HostHeader $hostHeader -SslFlags $(if ($hostHeader) { 1 } else { 0 }) | Out-Null
+    New-Website -Name $SiteName -PhysicalPath $siteDir -ApplicationPool $SiteName -Port $HttpsPort -IPAddress $bindIP -Ssl -HostHeader $hostHeader -SslFlags $(if ($hostHeader) { 1 } else { 0 }) | Out-Null
 } else {
     Set-ItemProperty "IIS:\Sites\$SiteName" -Name physicalPath -Value $siteDir
     Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $SiteName
@@ -335,6 +343,7 @@ Start-WebAppPool -Name $SiteName -ErrorAction SilentlyContinue
 Start-Website -Name $SiteName -ErrorAction SilentlyContinue
 
 foreach ($rule in @(@("Workplan Studio HTTPS", $HttpsPort), @("Workplan Studio HTTP", $HttpPort))) {
+    if ($LoopbackOnly) { continue }
     if ($rule[1] -eq $HttpPort -and $NoHttpRedirect) { continue }
     if (-not (Get-NetFirewallRule -DisplayName $rule[0] -ErrorAction SilentlyContinue)) {
         New-NetFirewallRule -DisplayName $rule[0] -Direction Inbound -Protocol TCP -LocalPort $rule[1] -Action Allow -Profile Domain, Private | Out-Null

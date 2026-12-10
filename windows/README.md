@@ -14,6 +14,16 @@ Copyright (c) 2026 Scott McIntosh. Released under the [MIT License](LICENSE). Se
 - An administrator account on the server. The installer must be run as a SQL Server administrator (sysadmin). The account that installs SQL Server Express is one automatically.
 - A DNS name for the site (for example `planner.example.org`) that points to the server, and TCP port 443 open from your users' network
 
+## Install with the setup program (easiest)
+
+1. Download `WorkplanStudio-Setup-<version>.exe` from the [Releases](https://github.com/scottmcintosh35/workplan-studio/releases) page. You can check it against the `.sha256` file next to it.
+2. Run it and allow the administrator prompt. The program is not code-signed yet, so Windows SmartScreen may show *Windows protected your PC*: choose **More info > Run anyway**.
+3. In the setup window, choose the hostname and HTTPS port, whether to install SQL Server 2022 Express, and the administrator account, accept the licences, then choose **Install**.
+
+Setup installs to `C:\Program Files\WorkplanStudio`, adds Workplan Studio shortcuts to the Start menu and (optionally) the desktop, and adds Workplan Studio to **Settings > Apps** so it can be uninstalled there. Running setup again on an installed server reinstalls it and keeps your accounts, settings and data. Setup logs are saved in `%LOCALAPPDATA%\WorkplanStudio\SetupLogs`. If the setup window does not appear, run `WorkplanStudio-Setup-Diagnostic-<version>.exe`, which shows a console and writes a startup log.
+
+To install from the command line instead, or to set options the setup window doesn't offer, follow the steps below.
+
 ## Install
 
 1. Download `WorkplanStudio-Windows-<version>.zip` from the [Releases](https://github.com/scottmcintosh35/workplan-studio/releases) page and extract it on the server, for example to `C:\Temp\WorkplanStudio`.
@@ -97,6 +107,8 @@ Workplan Studio opens and saves Microsoft Project **XML** files with no extra so
 
 ## Uninstall
 
+If you installed with the setup program, uninstall from **Settings > Apps > Workplan Studio**. It does the same as the command below and also removes the shortcuts.
+
 ```powershell
 & 'C:\Program Files\WorkplanStudio\Uninstall-WorkplanStudio.ps1'
 ```
@@ -122,4 +134,5 @@ This removes the sites, app pools, scheduled tasks, firewall rules and program f
 | `docs/` | Certificate guide |
 | `mpp-reader/` | Source of the optional .mpp reader helper |
 | `Install-WorkplanStudio.ps1`, `Uninstall-WorkplanStudio.ps1` | Installer and uninstaller |
+| `setup/` | Source of the setup program (`WorkplanStudio-Setup-*.exe`). Build it with `setup\build.ps1` (needs Go and go-winres) |
 | `Build-Release.ps1` | Builds the release zip from this folder (for maintainers) |
